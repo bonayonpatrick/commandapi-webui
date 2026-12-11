@@ -136,10 +136,18 @@ function showBlob(media, blob) {
 /** Keeps the label next to a slider (<id>Value) in sync with the slider. */
 function bindValue(input, format = value => value) {
     const label = $(`#${input.id}Value`);
-    const update = () => { label.textContent = format(input.value); };
+    const update = () => { label.textContent = format(input.value); paintRange(input); };
     input.addEventListener("input", update);
     update();
 }
+
+/** Colors the filled part of a slider's track (CSS reads the --p variable). */
+function paintRange(input) {
+    const min = Number(input.min || 0), max = Number(input.max || 100);
+    input.style.setProperty("--p", `${max > min ? ((Number(input.value) - min) / (max - min)) * 100 : 0}%`);
+}
+document.addEventListener("input", event => { if (event.target.matches?.(".form-range")) paintRange(event.target); });
+document.querySelectorAll(".form-range").forEach(paintRange);
 
 /** How many decimal places `step` needs (0 for "1" or "5", 1 for "0.1", 2 for "0.05", ...). Phones often
  *  report a step like 0.10000000149011612 (a float32 rounded up through float64), which is really just
@@ -176,10 +184,13 @@ const selectedFacing = () => $('input[name="facing"]:checked').value;
 /** For recordings: counts down while the phone records (the phone only answers once the recording is over). `task` may return the final message. */
 async function withProgress(seconds, task) {
     live.recording = { seconds };
+    document.body.classList.add("is-recording");  // shows the red REC badge on the preview
     liveRender();
-    const message = await task();
-    setStatus(message || "Recording complete");
-    return message;
+    try {
+        const message = await task();
+        setStatus(message || "Recording complete");
+        return message;
+    } finally { document.body.classList.remove("is-recording"); }
 }
 
 // ---------- Live status: what is happening, refreshed every second ----------
@@ -322,10 +333,10 @@ function renderBar(fraction) {
 // ---------- Battery level in the navbar ----------
 
 /** Reads the phone's battery, shows the level in the navbar and returns the details.
- *  While the phone has not answered, the navbar counts the seconds ("4 s...") so a slow phone does not look frozen. */
+ *  While the phone has not answered, the navbar counts the seconds ("4s") so a slow phone does not look frozen. */
 async function loadBattery() {
     const badge = $("#navBattery"), began = Date.now();
-    const count = () => { badge.textContent = `${Math.floor((Date.now() - began) / 1000)} s...`; };
+    const count = () => { badge.textContent = `${Math.floor((Date.now() - began) / 1000)}s`; };
     count();
     const timer = setInterval(count, 1000);
     try {
@@ -333,7 +344,7 @@ async function loadBattery() {
         badge.textContent = `${Math.round(message.level)}%`;
         return message;
     } catch (error) {
-        badge.textContent = "offline";
+        badge.textContent = "Offline";
         throw error;
     } finally { clearInterval(timer); }
 }

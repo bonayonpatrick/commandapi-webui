@@ -28,9 +28,9 @@ PAGES = {
     "volume": "Volume",
 }
 
-# Audio upload (the Android app refuses anything above 32 MB)
+# Audio upload. This page accepts up to 5 MB (the Android app itself refuses anything above 32 MB)
 ALLOWED_AUDIO = {"mp3", "wav", "ogg", "m4a", "aac"}
-MAX_AUDIO_BYTES = 1 * 1024 * 1024
+MAX_AUDIO_BYTES = 5 * 1024 * 1024
 
 # Timeouts in seconds
 CONNECT_TIMEOUT = 10
@@ -38,4 +38,10 @@ DEFAULT_TIMEOUT = 10
 CAMERA_TIMEOUT = 20  # opening the camera and taking the photo
 UPLOAD_TIMEOUT = 60
 MAX_RECORD_SECONDS = 300  # the longest recording the Android app accepts
+MAX_VIDEO_SECONDS = 60  # the longest video this UI records (1 minute)
+MAX_AUDIO_RECORD_SECONDS = 120  # the longest audio recording this UI makes (2 minutes)
 RECORD_EXTRA_SECONDS = 15  # waiting time on top of the recording itself
+
+# Socket.IO device discovery, in seconds
+DISCOVERY_INTERVAL = 10  # how often the background echo looks for phones
+DEVICE_TIMEOUT = 10  # a phone that does not answer an echo within this long is removed from the list

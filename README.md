@@ -15,7 +15,7 @@ Control the phones that run the CommandAPI Android app from a browser.
 | `templates/base.html` | Head, navbar and scripts shared by all pages. |
 | `templates/_macros.html` | Repeated pieces (preview box, camera switch, slider, progress bar, status line). |
 | `templates/<page>.html` | Only what is special to that page. |
-| `static/style.css`, `static/app.js` | All CSS, and the JS every page shares. |
+| `static/style.css`, `static/app.js` | All CSS (dark glass UI: sidebar on desktop, bottom tab bar on phones), and the JS every page shares. |
 
 ## Add a phone
 Add one line to `DEVICES` in `config.py`.
@@ -42,7 +42,7 @@ because `sio_phone.SioPhone` exposes the same `status()` / `send()` / `download(
 
 | File | What it does |
 |---|---|
-| `sio_phone.py` | The Socket.IO transport: connects to the relay, matches replies to requests by the sender's uuid, tracks upload/download progress, discovers devices via `echo`, persists the address, the chosen transport and device names under `instance/`. |
+| `sio_phone.py` | The Socket.IO transport: connects to the relay, echoes every 10 s in the background to keep the device list fresh, matches replies to requests by the sender's uuid, tracks upload/download progress, discovers devices via `echo`, persists the address, the chosen transport and device names under `instance/`. |
 | `static/settings.js` | The navbar's Connection modal: switching transport, saving the address, renaming and (re)discovering devices. |
 
 Socket.IO mode needs the extra dependency in `requirements.txt` (`python-socketio[client]`); if it isn't
@@ -57,5 +57,5 @@ whoever else is also using the page at that moment.
 - **Live status.** While a command runs, the line under the card is rewritten every second with the time passed and the current step: sending the request, connecting to the phone, uploading (x of y MB, speed), waiting for the phone's answer, recording countdown, receiving the file from the phone, downloading it to the browser. The server step comes from `GET /api/<device>/status`, which the page asks every second and which never waits for the phone. If that does not answer for 3 seconds the line says so (a slow connection between browser and server). The navbar counts the seconds while the battery level is loading.
 - A phone handles one request at a time, so `phone.py` queues requests per phone.
 - After a photo, video or recording is downloaded, two speeds are shown: the browser's download from the server, and "Phone to server". The audio upload message shows the speed between the server and the phone.
-- Pages never wait for a phone. The battery level in the navbar loads after the page, and shows "offline" if the phone does not answer.
+- Pages never wait for a phone. The battery level in the navbar loads after the page, and shows "Offline" if the phone does not answer.
 - The server only listens on your own computer. To open it from another device use `app.run(host="0.0.0.0")`, but anyone on the network could then use the camera and microphone, because there is no login.

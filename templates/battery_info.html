@@ -4,19 +4,23 @@
 {% block page_class %} page-wide{% endblock %}
 
 {% block content %}
-<div class="card-panel text-center mb-3">
-    <div class="battery-percentage" id="level">--%</div>
-    <div class="text-secondary">Battery Level</div>
-    <div class="progress mt-3"><div class="progress-bar" id="levelBar" role="progressbar"></div></div>
-    <div class="mt-3"><span class="status-badge" id="statusBadge">--</span></div>
+<div class="card-panel battery-hero">
+    <div class="text-center">
+        <div class="battery-percentage" id="level">--%</div>
+        <div class="battery-caption">Battery Level</div>
+    </div>
+    <div class="battery-side text-center">
+    <div class="progress mb-3"><div class="progress-bar" id="levelBar" role="progressbar"></div></div>
+    <div><span class="status-badge" id="statusBadge">--</span></div>
     <div class="row g-2 mt-3">
         {% for id, label in [("current", "Current"), ("voltage", "Voltage"), ("temperature", "Temperature")] %}
-        <div class="col-4"><div class="metric-card"><div class="metric-value" id="{{ id }}">--</div><div class="metric-label">{{ label }}</div></div></div>
+        <div class="col-12 col-sm-4"><div class="metric-card"><div class="metric-value" id="{{ id }}">--</div><div class="metric-label">{{ label }}</div></div></div>
         {% endfor %}
+    </div>
     </div>
 </div>
 
-<div id="sections"></div>
+<div id="sections" class="battery-sections"></div>
 {{ status() }}
 {% endblock %}
 
@@ -51,7 +55,7 @@
         $("#temperature").textContent = read(info, "temperatureC", " °C");
 
         $("#sections").replaceChildren(...Object.entries(SECTIONS).map(([title, rows]) => {
-            const panel = el("div", "card-panel mb-3");
+            const panel = el("div", "card-panel");
             panel.append(el("div", "section-title", title));
             for (const [label, path, unit] of rows) {
                 const row = el("div", "info-row");

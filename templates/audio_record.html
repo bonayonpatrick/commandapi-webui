@@ -3,19 +3,23 @@
 
 {% block content %}
 <fieldset class="card-panel">
-    {% call preview("fa-solid fa-microphone", "Your recorded audio will appear here") %}
+    {% call preview("", "No audio recorded yet", "Your recorded audio will appear here.") %}
         <audio id="preview" controls hidden></audio>
     {% endcall %}
-    {{ slider("duration", "Recording Duration", 2, 30, 3, " sec") }}
+    {{ slider("duration", "Recording Duration", 1, 120, 10, " sec") }}
     {{ progress() }}
-    <button id="record" class="btn action-btn w-100"><i class="fa-solid fa-microphone me-2"></i>Record Audio</button>
+    <button id="record" class="btn action-btn w-100 mt-3">Record Audio</button>
 </fieldset>
 {{ status() }}
 {% endblock %}
 
 {% block scripts %}
 <script>
-    bindValue($("#duration"), value => `${value} sec`);
+    // Up to 2 minutes (120 s). Shown as "1 min 30 s" above a minute.
+    bindValue($("#duration"), value => {
+        const total = Number(value);
+        return total < 60 ? `${total} sec` : `${Math.floor(total / 60)} min${total % 60 ? ` ${total % 60} s` : ""}`;
+    });
 
     $("#record").addEventListener("click", event => busy(event.currentTarget, () => {
         const seconds = Number($("#duration").value);

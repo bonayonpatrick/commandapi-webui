@@ -1,16 +1,20 @@
 {% extends "base.html" %}
 {% from "_macros.html" import preview, facing, flash, slider, progress, status %}
 
+{% block page_class %} page-wide{% endblock %}
+
 {% block content %}
-<fieldset class="card-panel">
-    {% call preview("fa-regular fa-image", "No image captured yet", "Your captured image will appear here.") %}
+<fieldset class="card-panel studio">
+    {% call preview("", "No image captured yet", "Your captured image will appear here.") %}
         <img id="preview" alt="Captured image" hidden>
     {% endcall %}
-    {{ facing() }}
-    {{ flash() }}
-    {{ slider("exposure", "Exposure", -15, 15, 0) }}
-    {{ progress() }}
-    <button id="capture" class="btn action-btn w-100">Capture Image</button>
+    <div class="studio-controls">
+        {{ facing() }}
+        {{ flash() }}
+        {{ slider("exposure", "Exposure", -4, 4, 0) }}
+        {{ progress() }}
+        <button id="capture" class="btn action-btn w-100 mt-3">Capture Image</button>
+    </div>
 </fieldset>
 {{ status() }}
 {% endblock %}
@@ -19,18 +23,28 @@
 <script>
     bindValue($("#exposure"), value => (Number(value) > 0 ? `+${value}` : value));
 
-    // Phones differ in how far exposure compensation goes (and in what steps), so ask this one for its
-    // real range and resize the slider to match. Quietly keeps the -15..15 default if that fails or the
-    // phone doesn't support the command - the capture button still works either way.
+    // Ask the phone for its exposure range (camera_get_exposure). With a usable {min, max, step} the slider is
+    // resized to exactly that range. If the phone returns nothing (or fails), the slider is disabled and
+    // the photo is taken with the default exposure (0).
+    const exposure = $("#exposure");
     (async () => {
         try {
             const { message } = await api("camera_exposure_range");
-            setSliderRange($("#exposure"), message, "");
-        } catch { /* keep the default range */ }
+            // Some phones report fractional limits and steps (e.g. -2.5 to 2.5 in 0.5): the slider always uses whole numbers inside that range.
+            const min = Math.ceil(Number(message?.min)), max = Math.floor(Number(message?.max));
+            if (!(Number.isFinite(min) && Number.isFinite(max) && min < max)) throw new Error("no exposure range");
+            setSliderRange(exposure, { min, max, step: 1 }, "");
+        } catch {
+            exposure.value = 0;
+            exposure.disabled = true;
+            exposure.dispatchEvent(new Event("input"));
+            exposure.closest(".slider-block").classList.add("is-disabled");
+            $("#exposureValue").textContent = "Not available";
+        }
     })();
 
     $("#capture").addEventListener("click", event => busy(event.currentTarget, async () => {
-        const reply = await post("camera", { face: selectedFacing(), flash: $("#flash").checked, exposure: Number($("#exposure").value) });
+        const reply = await post("camera", { face: selectedFacing(), flash: $("#flash").checked, exposure: exposure.disabled ? 0 : Math.round(Number(exposure.value)) });
         setStatus(await showDownload(reply.filename, reply));
     }, SPINNER));
 </script>

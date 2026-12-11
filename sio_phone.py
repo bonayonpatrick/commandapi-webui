@@ -22,6 +22,7 @@ from pathlib import Path
 
 import requests
 
+import config
 from phone import PhoneError  # re-used so app.py's existing except clauses cover both transports
 
 try:
@@ -35,8 +36,6 @@ NAMES_FILE = STATE_DIR / "socketio_names.json"
 
 DEFAULT_ADDRESS = "https://socketio-test-21039120938120.onrender.com"
 CLIENT_ID = "webui"  # our own "sender" on the "chat" event; devices route by "target", not by this
-DISCOVER_SECONDS = 3       # how long we wait for echoes to come back
-STALE_SECONDS = 5 * 60       # a device not heard from in this long is hidden from the dropdown
 CONNECT_TIMEOUT = 10
 MEGABYTE = 1024 * 1024
 
@@ -177,6 +176,9 @@ class _Manager:
 
         self._discovered = {}          # uuid -> last_seen (monotonic)
         self._discovered_lock = threading.Lock()
+        self._echo_times = []          # when our recent echoes went out (monotonic), oldest first
+        self._auto_started = False
+        self._auto_lock = threading.Lock()
 
         self._pending = {}              # uuid -> _PendingReply, only while a command is outstanding
         self._pending_lock = threading.Lock()
@@ -229,6 +231,7 @@ class _Manager:
         # Devices discovered on the old server are no longer meaningful.
         with self._discovered_lock:
             self._discovered.clear()
+            self._echo_times.clear()
 
     # ----- discovery -----
 
@@ -238,21 +241,46 @@ class _Manager:
             self._discovered[uuid] = time.monotonic()
 
     def known_devices(self):
-        """{uuid: seconds_since_last_seen}, most recently seen first, excluding stale ones."""
+        """{uuid: seconds_since_last_seen}, without the devices that went offline. Sorted by the name shown in the menu
+        (A-Z), not by how recently a phone answered, so the list does not reshuffle every time an echo comes back.
+
+        A device is offline once an echo has been out for DEVICE_TIMEOUT seconds and it has not answered since. Judging
+        by the echo (instead of plain "last seen") means a phone is not dropped for a moment just because the next
+        echo has not gone out yet."""
         now = time.monotonic()
         with self._discovered_lock:
-            items = [(uuid, now - seen) for uuid, seen in self._discovered.items() if now - seen <= STALE_SECONDS]
-        return dict(sorted(items, key=lambda pair: pair[1]))
+            expired = [sent for sent in self._echo_times if now - sent >= config.DEVICE_TIMEOUT]
+            deadline = expired[-1] if expired else None  # the newest echo every phone has had time to answer
+            for uuid in [uuid for uuid, seen in self._discovered.items() if deadline is not None and seen < deadline]:
+                del self._discovered[uuid]  # gone for good, it reappears as soon as it answers an echo again
+            self._echo_times = [sent for sent in self._echo_times if deadline is None or sent >= deadline]
+            items = [(uuid, now - seen) for uuid, seen in self._discovered.items()]
+        return dict(sorted(items, key=lambda pair: ((get_name(pair[0]) or _short(pair[0])).casefold(), pair[0])))
 
-    def discover(self, timeout=DISCOVER_SECONDS):
-        """Broadcasts an echo and waits for whoever answers, then returns known_devices()."""
+    def ping(self):
+        """Broadcasts an echo and returns at once. Phones answer on their own time; _handle_message() adds them
+        to the list as their replies arrive, so nobody has to sleep here waiting for them."""
         self.ensure_connected()
         try:
             self._client.emit("chat", {"sender": CLIENT_ID, "message": {"command": "echo"}})
+            with self._discovered_lock:
+                self._echo_times.append(time.monotonic())
         except Exception as error:
             raise PhoneError(f"Could not reach the Socket.IO server ({error})") from error
-        time.sleep(timeout)
-        return self.known_devices()
+
+    def start_auto_discovery(self):
+        """Starts (once) a background thread that echoes every config.DISCOVERY_INTERVAL while Socket.IO is the active transport."""
+        with self._auto_lock:
+            if self._auto_started: return
+            self._auto_started = True
+        threading.Thread(target=self._auto_loop, name="sio-auto-discovery", daemon=True).start()
+
+    def _auto_loop(self):
+        while True:
+            if get_mode() == "socketio":
+                try: self.ping()
+                except Exception: pass  # relay unreachable: try again next round
+            time.sleep(config.DISCOVERY_INTERVAL)
 
     # ----- incoming messages -----
 
@@ -435,10 +463,15 @@ def known_devices():
     return {uuid: Device(get_name(uuid) or _short(uuid), uuid) for uuid in _manager.known_devices()}
 
 
-def discover(timeout=DISCOVER_SECONDS):
-    """Broadcasts echo and waits `timeout` seconds for phones to answer. Raises PhoneError if the
-    relay cannot be reached at all (a timeout with zero replies is not an error - it just means nobody answered)."""
-    return _manager.discover(timeout)
+def discover():
+    """Broadcasts echo and returns immediately; phones show up in known_devices() as they answer.
+    Raises PhoneError if the relay cannot be reached at all."""
+    _manager.ping()
+
+
+def start_auto_discovery():
+    """Echo every config.DISCOVERY_INTERVAL in the background (safe to call many times)."""
+    _manager.start_auto_discovery()
 
 
 def _short(uuid):

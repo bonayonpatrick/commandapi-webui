@@ -1,16 +1,20 @@
 {% extends "base.html" %}
 {% from "_macros.html" import preview, facing, flash, slider, progress, status %}
 
+{% block page_class %} page-wide{% endblock %}
+
 {% block content %}
-<fieldset class="card-panel">
-    {% call preview("fa-solid fa-video", "No video recorded yet", "Your recorded video will appear here.") %}
+<fieldset class="card-panel studio">
+    {% call preview("", "No video recorded yet", "Your recorded video will appear here.") %}
         <video id="preview" controls playsinline hidden></video>
     {% endcall %}
-    {{ facing() }}
-    {{ flash() }}
-    {{ slider("duration", "Recording Duration", 2, 15, 3, " sec") }}
-    {{ progress() }}
-    <button id="record" class="btn action-btn w-100">Record Video</button>
+    <div class="studio-controls">
+        {{ facing() }}
+        {{ flash() }}
+        {{ slider("duration", "Recording Duration", 1, 60, 5, " sec") }}
+        {{ progress() }}
+        <button id="record" class="btn action-btn w-100 mt-3">Record Video</button>
+    </div>
 </fieldset>
 {{ status() }}
 {% endblock %}

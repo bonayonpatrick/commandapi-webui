@@ -57,15 +57,22 @@ def number(data, key, default):
     except (TypeError, ValueError): raise ValueError(f"{key} must be a number") from None
 
 
-def seconds_of(data):
-    """The recording length, kept inside what the Android app accepts."""
-    return max(1, min(number(data, "duration", 3), config.MAX_RECORD_SECONDS))
+def seconds_of(data, limit=config.MAX_RECORD_SECONDS):
+    """The recording length, kept inside this page's limit and what the Android app accepts."""
+    return max(1, min(number(data, "duration", 3), limit, config.MAX_RECORD_SECONDS))
 
 
 @app.context_processor
 def menus():
     return {"pages": config.PAGES, "devices": current_devices(), "max_audio_mb": config.MAX_AUDIO_BYTES // (1024 * 1024),
-            "transport": sio_phone.get_mode(), "socketio_address": sio_phone.get_address()}
+            "transport": sio_phone.get_mode(), "socketio_address": sio_phone.get_address(),
+            "discovery_interval": config.DISCOVERY_INTERVAL}
+
+
+@app.before_request
+def keep_devices_fresh():
+    """Socket.IO devices are re-discovered in the background every config.DISCOVERY_INTERVAL seconds (starts on the first request)."""
+    sio_phone.start_auto_discovery()
 
 
 @app.before_request
@@ -126,11 +133,13 @@ def api_set_settings():
 
 @app.get("/api/socketio/devices")
 def api_socketio_devices():
-    """Broadcasts echo and returns whoever answers (id = uuid, name = the editable label)."""
-    try:
-        sio_phone.discover()
-    except PhoneError as error:
-        return fail(str(error), 502)
+    """The devices heard from so far (id = uuid, name = the editable label). It never waits: with ?ping=1 it also
+    broadcasts an echo first, and the phones' answers show up in the next call."""
+    if request.args.get("ping") == "1":
+        try:
+            sio_phone.discover()
+        except PhoneError as error:
+            return fail(str(error), 502)
     devices = current_devices() if sio_phone.get_mode() == "socketio" else sio_phone.known_devices()
     return jsonify(success=True, devices=[{"id": key, "name": info.name} for key, info in devices.items()])
 
@@ -177,14 +186,14 @@ def api_camera(phone):
 @api
 def api_video_record(phone):
     data = body()
-    seconds = seconds_of(data)
+    seconds = seconds_of(data, config.MAX_VIDEO_SECONDS)
     return jsonify(phone.send("video_record", seconds + config.RECORD_EXTRA_SECONDS, face=data.get("face", "back"), flash=bool(data.get("flash")), duration=seconds))
 
 
 @app.post("/api/<device>/audio_record")
 @api
 def api_audio_record(phone):
-    seconds = seconds_of(body())
+    seconds = seconds_of(body(), config.MAX_AUDIO_RECORD_SECONDS)
     return jsonify(phone.send("audio_record", seconds + config.RECORD_EXTRA_SECONDS, duration=seconds))
 
 

@@ -5,7 +5,7 @@
 <fieldset class="card-panel">
     <div class="volume-number text-center" id="volumeNumber">--</div>
     <input type="range" class="form-range volume-slider" id="volume" min="0" max="16" value="0" step="1" aria-label="Volume" disabled>
-    <div class="d-flex justify-content-between setting-label"><span id="minVolume">0</span><span id="maxVolume">16</span></div>
+    <div class="d-flex justify-content-between setting-label"><span><span id="minVolume">0</span></span><span><span id="maxVolume">16</span></span></div>
     <div class="row g-2 mt-4">
         <div class="col-8"><button class="btn action-btn w-100" id="setVolume" disabled>Set Volume</button></div>
         <div class="col-4"><button class="btn secondary-btn w-100" id="refreshVolume">Refresh</button></div>
@@ -29,6 +29,7 @@
         slider.min = message.min;  // the range first, or the value would be cut to the old range
         slider.max = message.max;
         slider.value = number.textContent = message.current;
+        paintRange(slider);
         $("#minVolume").textContent = message.min;
         $("#maxVolume").textContent = message.max;
         slider.disabled = setButton.disabled = false;
@@ -38,6 +39,7 @@
     async function setVolume() {
         const { message } = await post("volume", { level: Number(slider.value) });
         slider.value = number.textContent = message.actual;
+        paintRange(slider);
         mark("success");
     }
 

@@ -1,58 +1,73 @@
-{% from "_macros.html" import dropdown, item %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#0c0c11">
     <title>{{ pages[page] }}{{ " - " ~ devices[device].name if device in devices }}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" rel="stylesheet">
     <link href="{{ url_for('static', filename='style.css') }}" rel="stylesheet">
 </head>
-<body data-device="{{ device }}">
+<body data-device="{{ device }}" data-page="{{ page }}" data-discovery-interval="{{ discovery_interval }}">
+    <div class="app">
 
-    <nav class="navbar navbar-dark navbar-custom">
-        <div class="container-fluid px-4">
-            <div class="d-flex align-items-center gap-2">
-                {% call dropdown(pages[page]) %}
-                    {% for name, title in pages.items() %}{{ item(title, url_for("show_page", page=name, device=device), name == page) }}{% endfor %}
-                {% endcall %}
-                <div class="dropdown">
-                    <button class="btn device-dropdown dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
-                        {{ devices[device].name if device in devices else "No devices" }}
-                    </button>
-                    <ul class="dropdown-menu" id="deviceMenu">
-                        {% for key, info in devices.items() %}
-                        <li class="device-menu-row{{ ' active' if key == device }}">
-                            <a class="dropdown-item" href="{{ url_for('show_page', page=page, device=key) }}"{% if key == device %} aria-current="page"{% endif %}>{{ info.name }}</a>
-                            {% if transport == "socketio" %}<button type="button" class="device-rename-btn" data-id="{{ key }}" data-name="{{ info.name }}" title="Rename"><i class="fa-solid fa-pen"></i></button>{% endif %}
-                        </li>
+        <div class="content">
+            <header class="topbar">
+                <h1 class="visually-hidden">{{ pages[page] }}</h1>
+
+                <!-- The pages are a dropdown on every screen size -->
+                <div class="dropdown page-switch">
+                    <button class="btn device-dropdown dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false"><span class="btn-label">{{ pages[page] }}</span></button>
+                    <ul class="dropdown-menu">
+                        {% for name, title in pages.items() %}
+                        <li><a class="dropdown-item{{ ' active' if name == page }}" href="{{ url_for('show_page', page=name, device=device) }}"{% if name == page %} aria-current="page"{% endif %}>{{ title }}</a></li>
                         {% endfor %}
-                        {% if transport == "socketio" %}
-                        <li><hr class="dropdown-divider"></li>
-                        <li><button type="button" class="dropdown-item" id="discoverDevices"><i class="fa-solid fa-rotate me-2"></i>Discover devices</button></li>
-                        {% endif %}
                     </ul>
                 </div>
-                <button type="button" class="btn settings-btn" data-bs-toggle="modal" data-bs-target="#settingsModal" title="Connection settings"><i class="fa-solid fa-gear"></i></button>
-            </div>
-            <div class="battery-info"><span id="navBattery">--%</span></div>
-        </div>
-    </nav>
 
-    <main class="page{% block page_class %}{% endblock %}">
-        {% block content %}{% endblock %}
-    </main>
+                <div class="topbar-actions">
+                    <div class="dropdown">
+                        <button class="btn device-dropdown dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                            {{ devices[device].name if device in devices else "No devices" }}
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end" id="deviceMenu">
+                            {% for key, info in devices.items() %}
+                            <li class="device-menu-row{{ ' active' if key == device }}">
+                                <a class="dropdown-item" href="{{ url_for('show_page', page=page, device=key) }}"{% if key == device %} aria-current="page"{% endif %}>{{ info.name }}</a>
+                                {% if transport == "socketio" %}<button type="button" class="device-rename-btn" data-id="{{ key }}" data-name="{{ info.name }}" title="Rename" aria-label="Rename"><svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M12.146.146a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1 0 .708l-10 10a.5.5 0 0 1-.168.11l-5 2a.5.5 0 0 1-.65-.65l2-5a.5.5 0 0 1 .11-.168zM11.207 2.5 13.5 4.793 14.793 3.5 12.5 1.207zm1.586 3L10.5 3.207 4 9.707V10h.5a.5.5 0 0 1 .5.5v.5h.5a.5.5 0 0 1 .5.5v.5h.293zm-9.761 5.175-.106.106-1.528 3.821 3.821-1.528.106-.106A.5.5 0 0 1 5 12.5V12h-.5a.5.5 0 0 1-.5-.5V11h-.5a.5.5 0 0 1-.468-.325"/></svg></button>{% endif %}
+                            </li>
+                            {% endfor %}
+                            {% if transport == "socketio" %}
+                            <li id="deviceDivider"{{ ' hidden' if not devices }}><hr class="dropdown-divider"></li>
+                            <li><button type="button" class="dropdown-item" id="discoverDevices">Discover devices</button></li>
+                            {% endif %}
+                            <li><hr class="dropdown-divider"></li>
+                            <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#settingsModal">Connection settings</button></li>
+                        </ul>
+                    </div>
+                    <!-- Tapping the battery opens the Battery Info page for this phone -->
+                    <a class="battery-pill" href="{{ url_for('show_page', page='battery_info', device=device) }}" title="Open battery info"><span id="navBattery">--%</span></a>
+                </div>
+            </header>
+
+            <main class="page{% block page_class %}{% endblock %}">
+                {% block content %}{% endblock %}
+            </main>
+        </div>
+    </div>
 
     <div class="modal fade" id="settingsModal" tabindex="-1" aria-labelledby="settingsModalLabel" aria-hidden="true">
-        <div class="modal-dialog">
+        <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content">
                 <div class="modal-header">
                     <h5 class="modal-title" id="settingsModalLabel">Connection</h5>
                     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body">
-                    <div class="d-flex justify-content-between align-items-center mb-3">
+                    <div class="d-flex justify-content-between align-items-center mb-4">
                         <span class="setting-label">Transport</span>
                         <div class="btn-group transport-toggle" role="group" aria-label="Transport">
                             <input type="radio" class="btn-check" name="transport" id="transportTcp" value="tcp"{{ ' checked' if transport == 'tcp' }}>
@@ -61,7 +76,7 @@
                             <label class="btn" for="transportSocketio">Socket.IO</label>
                         </div>
                     </div>
-                    <div class="mb-2">
+                    <div>
                         <label class="setting-label d-block mb-2" for="socketioAddress">Socket.IO server address</label>
                         <div class="input-group">
                             <input type="text" class="form-control settings-input" id="socketioAddress" value="{{ socketio_address }}" placeholder="https://your-server.example.com">

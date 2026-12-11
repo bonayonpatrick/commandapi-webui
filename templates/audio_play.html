@@ -3,11 +3,15 @@
 
 {% block content %}
 <fieldset class="card-panel">
-    <input type="file" id="audioFile" class="file-input" accept="audio/*" aria-label="Audio file">
+    <label class="dropzone" for="audioFile">
+        <span class="dz-icon"></span>
+        <span class="dz-title" id="fileName">Choose an audio file</span>
+        <span class="dz-hint">Tap or click to browse. Maximum file size: {{ max_audio_mb }} MB.</span>
+        <input type="file" id="audioFile" accept="audio/*" aria-label="Audio file">
+    </label>
     <audio id="preview" class="w-100 mt-3" controls hidden></audio>
-    <div class="setting-label mt-3">Maximum file size: {{ max_audio_mb }} MB.</div>
     {{ progress() }}
-    <button id="play" class="btn action-btn w-100 mt-4">Play Audio</button>
+    <button id="play" class="btn action-btn w-100 mt-4">Play on Phone</button>
 </fieldset>
 {{ status() }}
 {% endblock %}
@@ -19,6 +23,7 @@
     audioFile.addEventListener("change", () => {
         playButton.classList.remove("green");
         setStatus();
+        $("#fileName").textContent = audioFile.files[0]?.name || "Choose an audio file";
         showBlob($("#preview"), audioFile.files[0]);
     });
 
