@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status %}
+
+{% block content %}
+<fieldset class="card-panel d-grid gap-3">
+    <button id="torchOn" class="btn action-btn green"><i class="fa-solid fa-power-off me-2"></i>Turn On</button>
+    <button id="torchOff" class="btn action-btn red"><i class="fa-solid fa-power-off me-2"></i>Turn Off</button>
+</fieldset>
+{{ status() }}
+{% endblock %}
+
+{% block scripts %}
+<script>
+    for (const [selector, state] of [["#torchOn", true], ["#torchOff", false]]) {
+        $(selector).addEventListener("click", event => busy(event.currentTarget, async () => {
+            await post("torch", { state });
+            setStatus(state ? "Torch is on" : "Torch is off");
+        }, SPINNER));
+    }
+</script>
+{% endblock %}

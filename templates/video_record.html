@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% from "_macros.html" import preview, facing, flash, slider, progress, status %}
+
+{% block content %}
+<fieldset class="card-panel">
+    {% call preview("fa-solid fa-video", "No video recorded yet", "Your recorded video will appear here.") %}
+        <video id="preview" controls playsinline hidden></video>
+    {% endcall %}
+    {{ facing() }}
+    {{ flash() }}
+    {{ slider("duration", "Recording Duration", 2, 15, 3, " sec") }}
+    {{ progress() }}
+    <button id="record" class="btn action-btn w-100">Record Video</button>
+</fieldset>
+{{ status() }}
+{% endblock %}
+
+{% block scripts %}
+<script>
+    bindValue($("#duration"), value => `${value} sec`);
+
+    $("#record").addEventListener("click", event => busy(event.currentTarget, () => {
+        const seconds = Number($("#duration").value);
+        return withProgress(seconds, async () => {
+            const reply = await post("video_record", { face: selectedFacing(), flash: $("#flash").checked, duration: seconds });
+            return `Recording complete. ${await showDownload(reply.filename, reply)}`;
+        });
+    }, `${SPINNER} Recording...`));
+</script>
+{% endblock %}

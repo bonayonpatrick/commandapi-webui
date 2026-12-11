@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% from "_macros.html" import progress, status %}
+
+{% block content %}
+<fieldset class="card-panel">
+    <input type="file" id="audioFile" class="file-input" accept="audio/*" aria-label="Audio file">
+    <audio id="preview" class="w-100 mt-3" controls hidden></audio>
+    <div class="setting-label mt-3">Maximum file size: {{ max_audio_mb }} MB.</div>
+    {{ progress() }}
+    <button id="play" class="btn action-btn w-100 mt-4">Play Audio</button>
+</fieldset>
+{{ status() }}
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const audioFile = $("#audioFile"), playButton = $("#play");
+
+    audioFile.addEventListener("change", () => {
+        playButton.classList.remove("green");
+        setStatus();
+        showBlob($("#preview"), audioFile.files[0]);
+    });
+
+    playButton.addEventListener("click", () => busy(playButton, async () => {
+        const [file] = audioFile.files;
+        if (!file) throw new Error("Please select an audio file.");
+        const form = new FormData();
+        form.append("audio", file);
+        const { upload } = await uploadForm("audio_play", form);
+        playButton.classList.add("green");
+        setStatus(`Playing on the phone. Uploaded ${describeTransfer(upload.bytes, upload.seconds)}`);
+    }, "Uploading..."));
+</script>
+{% endblock %}

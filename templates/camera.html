@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% from "_macros.html" import preview, facing, flash, slider, progress, status %}
+
+{% block content %}
+<fieldset class="card-panel">
+    {% call preview("fa-regular fa-image", "No image captured yet", "Your captured image will appear here.") %}
+        <img id="preview" alt="Captured image" hidden>
+    {% endcall %}
+    {{ facing() }}
+    {{ flash() }}
+    {{ slider("exposure", "Exposure", -15, 15, 0) }}
+    {{ progress() }}
+    <button id="capture" class="btn action-btn w-100">Capture Image</button>
+</fieldset>
+{{ status() }}
+{% endblock %}
+
+{% block scripts %}
+<script>
+    bindValue($("#exposure"), value => (Number(value) > 0 ? `+${value}` : value));
+
+    // Phones differ in how far exposure compensation goes (and in what steps), so ask this one for its
+    // real range and resize the slider to match. Quietly keeps the -15..15 default if that fails or the
+    // phone doesn't support the command - the capture button still works either way.
+    (async () => {
+        try {
+            const { message } = await api("camera_exposure_range");
+            setSliderRange($("#exposure"), message, "");
+        } catch { /* keep the default range */ }
+    })();
+
+    $("#capture").addEventListener("click", event => busy(event.currentTarget, async () => {
+        const reply = await post("camera", { face: selectedFacing(), flash: $("#flash").checked, exposure: Number($("#exposure").value) });
+        setStatus(await showDownload(reply.filename, reply));
+    }, SPINNER));
+</script>
+{% endblock %}

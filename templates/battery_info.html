@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status %}
+
+{% block page_class %} page-wide{% endblock %}
+
+{% block content %}
+<div class="card-panel text-center mb-3">
+    <div class="battery-percentage" id="level">--%</div>
+    <div class="text-secondary">Battery Level</div>
+    <div class="progress mt-3"><div class="progress-bar" id="levelBar" role="progressbar"></div></div>
+    <div class="mt-3"><span class="status-badge" id="statusBadge">--</span></div>
+    <div class="row g-2 mt-3">
+        {% for id, label in [("current", "Current"), ("voltage", "Voltage"), ("temperature", "Temperature")] %}
+        <div class="col-4"><div class="metric-card"><div class="metric-value" id="{{ id }}">--</div><div class="metric-label">{{ label }}</div></div></div>
+        {% endfor %}
+    </div>
+</div>
+
+<div id="sections"></div>
+{{ status() }}
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // [label, key in the phone's reply ("a.b" reaches inside a), unit]
+    const SECTIONS = {
+        "Battery Status": [["Charging", "charging"], ["Status", "status"], ["Status Code", "statusCode"], ["Health", "health"], ["Health Code", "healthCode"], ["Present", "present"], ["Technology", "technology"]],
+        "Power Information": [["Voltage", "voltageMv", " mV"], ["Current", "currentMa", " mA"], ["Raw Current", "currentRaw"], ["Temperature", "temperatureC", " °C"], ["Raw Temperature", "temperatureRaw"], ["Raw Level", "levelRaw"], ["Scale", "scale"]],
+        "Charging Source": [["USB", "plugged.usb"], ["AC", "plugged.ac"], ["Wireless", "plugged.wireless"]],
+    };
+
+    function el(tag, className, text) {
+        const node = document.createElement(tag);
+        node.className = className;
+        node.textContent = text;
+        return node;
+    }
+
+    /** The value at `path` with its unit, or "-" when the phone does not report it. */
+    function read(info, path, unit = "") {
+        const value = path.split(".").reduce((object, key) => object?.[key], info);
+        return value === null || value === undefined ? "-" : `${value}${unit}`;
+    }
+
+    function render(info) {
+        $("#level").textContent = read(info, "level", "%");
+        $("#levelBar").style.width = read(info, "level", "%");
+        $("#statusBadge").textContent = read(info, "status");
+        $("#current").textContent = read(info, "currentMa", " mA");
+        $("#voltage").textContent = read(info, "voltageMv", " mV");
+        $("#temperature").textContent = read(info, "temperatureC", " °C");
+
+        $("#sections").replaceChildren(...Object.entries(SECTIONS).map(([title, rows]) => {
+            const panel = el("div", "card-panel mb-3");
+            panel.append(el("div", "section-title", title));
+            for (const [label, path, unit] of rows) {
+                const row = el("div", "info-row");
+                row.append(el("span", "info-label", label), el("span", "info-value", read(info, path, unit)));
+                panel.append(row);
+            }
+            return panel;
+        }));
+    }
+
+    track(() => batteryRequest).then(render).catch(error => setStatus(error.message, true));
+</script>
+{% endblock %}

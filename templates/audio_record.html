@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% from "_macros.html" import preview, slider, progress, status %}
+
+{% block content %}
+<fieldset class="card-panel">
+    {% call preview("fa-solid fa-microphone", "Your recorded audio will appear here") %}
+        <audio id="preview" controls hidden></audio>
+    {% endcall %}
+    {{ slider("duration", "Recording Duration", 2, 30, 3, " sec") }}
+    {{ progress() }}
+    <button id="record" class="btn action-btn w-100"><i class="fa-solid fa-microphone me-2"></i>Record Audio</button>
+</fieldset>
+{{ status() }}
+{% endblock %}
+
+{% block scripts %}
+<script>
+    bindValue($("#duration"), value => `${value} sec`);
+
+    $("#record").addEventListener("click", event => busy(event.currentTarget, () => {
+        const seconds = Number($("#duration").value);
+        return withProgress(seconds, async () => {
+            const reply = await post("audio_record", { duration: seconds });
+            return `Recording complete. ${await showDownload(reply.filename, reply)}`;
+        });
+    }, `${SPINNER} Recording...`));
+</script>
+{% endblock %}

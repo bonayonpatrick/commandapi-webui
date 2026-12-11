@@ -1,0 +1,110 @@
+:root {
+    --bg: #0b1020;
+    --card: #151c30;
+    --line: #27314b;
+    --line-light: #35415e;
+    --muted: #aab5cc;
+    --accent: #6366f1;
+    --accent-text: #a5b4fc;
+}
+
+body { min-height: 100vh; background: var(--bg); color: #fff; font-family: "Segoe UI", sans-serif; }
+
+/* ---------- Navbar ---------- */
+.navbar-custom { background: var(--card); border-bottom: 1px solid var(--line); }
+.device-dropdown { background: var(--bg); color: #fff; border-radius: 10px; padding: 9px 14px; }
+.device-dropdown:hover, .device-dropdown:focus { background: #1d2740; color: #fff; }
+.dropdown-menu { background: var(--card); border: 1px solid var(--line-light); }
+.dropdown-item { color: var(--muted); }
+.dropdown-item:hover { background: var(--line); color: #fff; }
+.dropdown-item.active { background: var(--accent); color: #fff; }
+.battery-info { color: var(--muted); font-size: 14px; }
+
+/* ---------- Layout ---------- */
+.page { max-width: 520px; margin: 24px auto; padding: 0 15px; }
+.page-wide { max-width: 900px; }
+.card-panel { background: var(--card); border: 1px solid var(--line); border-radius: 24px; padding: 30px; box-shadow: 0 20px 60px rgba(0, 0, 0, .35); }
+
+/* ---------- Preview box (photo, video, audio) ---------- */
+.preview-container { display: flex; align-items: center; justify-content: center; height: 300px; margin-bottom: 25px; padding: 10px; overflow: hidden; background: var(--bg); border: 2px dashed var(--line-light); border-radius: 18px; }
+.preview-container img, .preview-container video { width: 100%; height: 100%; object-fit: contain; }
+.preview-container video { background: #000; border-radius: 10px; }
+.preview-container audio { width: 100%; }
+.preview-container :is(img, video, audio)[hidden], .preview-container :is(img, video, audio):not([src]) { display: none !important; }  /* an empty player or broken image draws a white box */
+.preview-container img { background: transparent; }
+.preview-container :is(video, audio) { color-scheme: dark; }  /* dark player controls instead of the light ones */
+.placeholder { text-align: center; color: #8793ae; background-color: transparent; }
+
+/* ---------- Buttons ---------- */
+.action-btn { border: none; border-radius: 12px; padding: 14px; color: #fff; font-weight: 600; background: linear-gradient(135deg, var(--accent), #9333ea); transition: .2s; }
+.action-btn:hover { transform: translateY(-2px); box-shadow: 0 8px 25px rgba(99, 102, 241, .3); color: #fff; }
+.action-btn:disabled { opacity: .6; transform: none; }
+.action-btn.green { background: linear-gradient(135deg, #16a34a, #15803d); }
+.action-btn.red { background: linear-gradient(135deg, #dc2626, #991b1b); }
+.secondary-btn { background: var(--line); border: none; border-radius: 12px; padding: 14px; color: #fff; font-weight: 600; }
+.secondary-btn:hover { background: var(--line-light); color: #fff; }
+
+/* ---------- Settings ---------- */
+.setting-label { color: var(--muted); font-size: 14px; }
+.setting-value { color: var(--accent-text); font-size: 14px; font-weight: 600; }
+.form-check-input { background-color: var(--line); border-color: #465474; cursor: pointer; }
+.form-check-input:checked { background-color: var(--accent); border-color: var(--accent); }
+.form-range { cursor: pointer; accent-color: #818cf8; }
+.form-range::-webkit-slider-thumb { background: #818cf8; }
+.form-range::-moz-range-thumb { background: #818cf8; }
+.file-input { width: 100%; padding: 12px; color: var(--muted); background: var(--bg); border: 1px solid var(--line-light); border-radius: 10px; }
+.file-input::file-selector-button { margin-right: 12px; padding: 7px 12px; color: #fff; background: var(--line); border: none; border-radius: 6px; }
+
+/* Back / Front switch (radio buttons that look like a button group) */
+.camera-toggle .btn { background: var(--bg); color: var(--muted); border: 1px solid var(--line-light); font-size: 12px; padding: 5px 10px; line-height: 1.4; }
+.camera-toggle .btn:hover { background: #1d2740; color: #fff; }
+
+/* TCP / Socket.IO switch, same look as the camera facing toggle */
+.transport-toggle .btn { background: var(--bg); color: var(--muted); border: 1px solid var(--line-light); font-size: 12px; padding: 5px 14px; line-height: 1.4; }
+.transport-toggle .btn:hover { background: #1d2740; color: #fff; }
+
+/* ---------- Navbar: settings gear, device list rename ---------- */
+.settings-btn { background: var(--bg); color: var(--muted); border-radius: 10px; padding: 9px 12px; border: none; }
+.settings-btn:hover { background: #1d2740; color: #fff; }
+.device-menu-row { display: flex; align-items: center; gap: 4px; padding-right: 6px; }
+.device-menu-row .dropdown-item { flex: 1; }
+.device-menu-row.active .dropdown-item { background: var(--accent); color: #fff; }
+.device-rename-btn { background: transparent; border: none; color: var(--muted); padding: 4px 8px; border-radius: 6px; font-size: 12px; }
+.device-rename-btn:hover { background: var(--line); color: #fff; }
+.settings-input { background: var(--bg); color: #fff; border: 1px solid var(--line-light); }
+.settings-input:focus { background: var(--bg); color: #fff; border-color: var(--accent); box-shadow: none; }
+.modal-content { background: var(--card); border: 1px solid var(--line-light); color: #fff; }
+.modal-header, .modal-footer { border-color: var(--line); }
+.input-group .secondary-btn { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.input-group .settings-input { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.camera-toggle .btn-check:checked + .btn { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+/* ---------- Progress and status ---------- */
+.progress { height: 9px; background: var(--line); border-radius: 20px; }
+.progress-bar { background: linear-gradient(90deg, var(--accent), #9333ea); transition: width .2s linear; }
+.status-line { min-height: 21px; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 14px; }
+
+/* ---------- Volume ---------- */
+.volume-number { margin: 10px 0 20px; color: var(--accent-text); font-size: 64px; font-weight: 700; transition: color .2s ease; }
+.volume-number.success { color: #22c55e; }
+.volume-number.error { color: #ef4444; }
+.volume-slider { margin: 25px 0; }
+
+/* ---------- Battery ---------- */
+.battery-percentage { color: var(--accent-text); font-size: 58px; font-weight: 700; }
+.status-badge { display: inline-block; padding: 7px 16px; color: var(--accent-text); background: var(--line); border-radius: 20px; font-size: 13px; font-weight: 600; }
+.metric-card { height: 100%; padding: 14px 5px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; }
+.metric-value { color: var(--accent-text); font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
+.metric-label { margin-top: 5px; color: var(--muted); font-size: 12px; }
+.section-title { margin-bottom: 18px; color: var(--accent-text); font-size: 17px; font-weight: 600; }
+.info-row { display: flex; justify-content: space-between; gap: 15px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.info-row:last-child { border-bottom: none; }
+.info-label { color: var(--muted); }
+.info-value { font-weight: 500; text-align: right; overflow-wrap: anywhere; }
+
+@media (max-width: 480px) {
+    .card-panel { padding: 22px; }
+    .battery-percentage, .volume-number { font-size: 48px; }
+    .metric-value { font-size: 12px; }
+    .metric-label { font-size: 11px; }
+}

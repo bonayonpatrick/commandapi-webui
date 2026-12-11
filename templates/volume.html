@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status %}
+
+{% block content %}
+<fieldset class="card-panel">
+    <div class="volume-number text-center" id="volumeNumber">--</div>
+    <input type="range" class="form-range volume-slider" id="volume" min="0" max="16" value="0" step="1" aria-label="Volume" disabled>
+    <div class="d-flex justify-content-between setting-label"><span id="minVolume">0</span><span id="maxVolume">16</span></div>
+    <div class="row g-2 mt-4">
+        <div class="col-8"><button class="btn action-btn w-100" id="setVolume" disabled>Set Volume</button></div>
+        <div class="col-4"><button class="btn secondary-btn w-100" id="refreshVolume">Refresh</button></div>
+    </div>
+</fieldset>
+{{ status() }}
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const slider = $("#volume"), number = $("#volumeNumber"), setButton = $("#setVolume");
+
+    /** Colors the number: "success" (green), "error" (red) or nothing. */
+    function mark(state) {
+        number.classList.remove("success", "error");
+        if (state) number.classList.add(state);
+    }
+
+    async function loadVolume() {
+        const { message } = await api("volume");
+        slider.min = message.min;  // the range first, or the value would be cut to the old range
+        slider.max = message.max;
+        slider.value = number.textContent = message.current;
+        $("#minVolume").textContent = message.min;
+        $("#maxVolume").textContent = message.max;
+        slider.disabled = setButton.disabled = false;
+        mark();
+    }
+
+    async function setVolume() {
+        const { message } = await post("volume", { level: Number(slider.value) });
+        slider.value = number.textContent = message.actual;
+        mark("success");
+    }
+
+    slider.addEventListener("input", () => { number.textContent = slider.value; mark(); });
+
+    for (const [button, action, label] of [[$("#refreshVolume"), loadVolume, "Loading..."], [setButton, setVolume, "Applying..."]]) {
+        button.addEventListener("click", () => busy(button, async () => {
+            try { await action(); } catch (error) { mark("error"); throw error; }
+        }, label));
+    }
+
+    track(loadVolume).catch(error => { mark("error"); setStatus(error.message, true); });
+</script>
+{% endblock %}
