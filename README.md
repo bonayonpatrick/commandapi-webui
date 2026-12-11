@@ -1,4 +1,4 @@
-# CommandAPI web UI
+# CommandAPI Web UI
 
 Control the phones that run the CommandAPI Android app from a browser.
 
