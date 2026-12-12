@@ -89,7 +89,7 @@
                             <input type="password" class="form-control settings-input" id="socketioToken" autocomplete="off" spellcheck="false" placeholder="{{ 'Token saved - type a new one to replace it' if socketio_has_token else 'Sent as Authorization: Bearer ...' }}">
                             <button class="btn secondary-btn" id="saveToken" type="button">Save</button>
                         </div>
-                        <div class="form-text">{{ 'A token is set. Leave empty and press Save to remove it.' if socketio_has_token else 'Leave empty if the server is not secured.' }}</div>
+                        {% if not socketio_has_token %}<div class="form-text">Leave empty if the server is not secured.</div>{% endif %}
                     </div>
                     <div id="settingsStatus" class="status-line mt-2"></div>
                 </div>

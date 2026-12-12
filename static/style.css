@@ -130,6 +130,7 @@ fieldset.card-panel:disabled { opacity: .85; }
 
 /* ---------- Forms / modal ---------- */
 .settings-input { color: var(--text); background: var(--bg); border: 1px solid var(--line-light); border-radius: 10px; min-height: 46px; }
+.settings-input::placeholder { color: var(--muted); opacity: 1; }
 .settings-input:focus { color: var(--text); background: var(--bg); border-color: var(--accent); box-shadow: 0 0 0 .2rem var(--accent-soft); }
 .input-group .secondary-btn { border-top-left-radius: 0; border-bottom-left-radius: 0; min-height: 46px; }
 .input-group .settings-input { border-top-right-radius: 0; border-bottom-right-radius: 0; }
