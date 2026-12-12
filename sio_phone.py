@@ -20,6 +20,7 @@ import threading
 import time
 import uuid
 from pathlib import Path
+from urllib.parse import quote
 
 import requests
 
@@ -266,7 +267,7 @@ class _Manager:
                 except Exception: pass
             self._client = self._build_client()
             try:
-                self._client.connect(address, headers=auth_headers(), wait_timeout=CONNECT_TIMEOUT, transports=["websocket", "polling"])
+                self._client.connect(address, headers=auth_headers(), auth=({"token": get_token()} if get_token() else None), wait_timeout=CONNECT_TIMEOUT, transports=["websocket", "polling"])
             except Exception as error:
                 self._client = None
                 self._connected_address = None
@@ -356,8 +357,14 @@ class _Manager:
             pending = self._pending.get(sender)
         if pending is None or pending.event.is_set():
             return
-        if data.get("command") != pending.command:
+        # The command name is normally at the top of the reply, but a phone that has just finished a transfer may put it
+        # inside "message" or leave it out. A reply without any command name that carries "success" is still the answer.
+        command = _reply_command(data)
+        if command is not None and command != pending.command:
+            print(f"[sio] ignored a {command!r} message from {sender} while waiting for {pending.command!r}", flush=True)
             return  # a message about something else this phone is doing; not ours
+        if command is None and "success" not in data and not is_error:
+            return
         pending.result = (data, is_error)
         pending.event.set()
 
@@ -447,7 +454,7 @@ class SioPhone:
             if audio:
                 pending.set_phase("server_uploading", total=len(audio))
                 began = time.perf_counter()
-                _upload_to_relay(get_address(), fields.get("filename", "upload.bin"), audio, pending)
+                fields["filename"] = _upload_to_relay(get_address(), fields.get("filename", "upload.bin"), audio, pending)
                 relay_seconds = time.perf_counter() - began
             pending.accept = "download_speed" if audio else "upload_speed"
             _manager.emit_command(self.uuid, command, fields)
@@ -467,6 +474,13 @@ class SioPhone:
             result["upload"] = {"bytes": len(audio), "seconds": time.perf_counter() - started}
         return result
 
+    @staticmethod
+    def _fetch(name, timeout):
+        try:
+            return _relay_request("GET", f"{get_address()}/download/{quote(name)}", stream=True, timeout=timeout, headers=auth_headers())
+        except requests.RequestException as error:
+            raise PhoneError(f"Could not reach the Socket.IO server ({error})") from error
+
     transfer_source = "server"  # the time of a download is the time to get the file from the Socket.IO server
 
     def download(self, filename=None, timeout=60, expected=0, path=None, stats=None):
@@ -478,14 +492,19 @@ class SioPhone:
                 pending.accept = "upload_speed"
                 _manager.emit_command(self.uuid, "request_file", {"path": path})
                 reply = _parse(*_await_reply(pending, timeout, self.name))
-                name = reply.get("filename") or path.rsplit("/", 1)[-1]
+                name = filename_in(reply) or path.rsplit("/", 1)[-1]
                 if stats is not None and (upload := pending.phone_transfer()): stats["phone_upload"] = upload
             _manager.ensure_connected()
             started = time.perf_counter()
-            try:
-                response = requests.get(f"{get_address()}/download/{name}", stream=True, timeout=timeout, headers=auth_headers())
-            except requests.RequestException as error:
-                raise PhoneError(f"Could not reach the Socket.IO server ({error})") from error
+            response = self._fetch(name, timeout)
+            if response.status_code == 404 and path is None:
+                # The relay does not have it (the phone did not push it after the command): ask the phone to send it now.
+                pending.accept = "upload_speed"
+                pending.event.clear(); pending.result = None; pending.command = "request_file"
+                _manager.emit_command(self.uuid, "request_file", {"filename": name, "path": name})
+                try: _parse(*_await_reply(pending, min(timeout, 30), self.name))
+                except PhoneError: pass
+                response = self._fetch(name, timeout)
             if response.status_code == 404:
                 raise FileNotFoundError(path or name)
             if response.status_code in (401, 403):
@@ -501,6 +520,25 @@ class SioPhone:
                 pending.set_progress(done)
             return b"".join(chunks), time.perf_counter() - started
         return _manager.run_exclusive(self.uuid, "request_file" if path is not None else "download", body)
+
+
+def _reply_command(data):
+    """The command a reply answers: at the top, or inside "message". None when the phone did not say."""
+    command = data.get("command")
+    if command is None and isinstance(data.get("message"), dict):
+        command = data["message"].get("command")
+    return command
+
+
+def filename_in(reply):
+    """The name of the file the phone saved or sent, wherever it put it (top level or inside \"message\")."""
+    for source in (reply, reply.get("message")):
+        if isinstance(source, str) and source.strip(): return source.strip().rsplit("/", 1)[-1]
+        if isinstance(source, dict):
+            for key in ("filename", "fileName", "file_name", "file", "name"):
+                value = source.get(key)
+                if isinstance(value, str) and value.strip(): return value.strip().rsplit("/", 1)[-1]
+    return None
 
 
 def _await_reply(pending, timeout, name):
@@ -542,6 +580,21 @@ class _ProgressBody:
         return chunk
 
 
+def _relay_request(method, url, **kwargs):
+    """requests.request that keeps the Authorization header across redirects (requests drops it when the host changes),
+    and logs what the relay answered when it did not accept the request."""
+    for _ in range(5):
+        if hasattr(kwargs.get("data"), "_position"): kwargs["data"]._position = 0  # a redirect re-sends the body from the start
+        response = requests.request(method, url, allow_redirects=False, **kwargs)
+        if response.is_redirect and response.headers.get("Location"):
+            url = requests.compat.urljoin(url, response.headers["Location"])
+            continue
+        break
+    if not response.ok:
+        print(f"[sio] {method} {url} -> {response.status_code} {response.text[:200]!r}", flush=True)
+    return response
+
+
 def _upload_to_relay(address, filename, audio, pending=None):
     boundary = uuid.uuid4().hex
     safe_name = filename.replace('"', "_").replace("\r", "_").replace("\n", "_")
@@ -549,7 +602,7 @@ def _upload_to_relay(address, filename, audio, pending=None):
             f'Content-Type: application/octet-stream\r\n\r\n').encode()
     body = _ProgressBody(head, audio, f"\r\n--{boundary}--\r\n".encode(), pending.set_progress if pending is not None else (lambda done: None))
     try:
-        response = requests.post(f"{address}/upload", data=body, headers={"Content-Type": f"multipart/form-data; boundary={boundary}", **auth_headers()}, timeout=60)
+        response = _relay_request("POST", f"{address}/upload", data=body, headers={"Content-Type": f"multipart/form-data; boundary={boundary}", **auth_headers()}, timeout=60)
     except requests.RequestException as error:
         raise PhoneError(f"Could not upload the file to the Socket.IO server ({error})") from error
     if not response.ok:
@@ -558,6 +611,23 @@ def _upload_to_relay(address, filename, audio, pending=None):
         raise PhoneError(f"The Socket.IO server rejected the upload ({response.status_code})")
     if pending is not None:
         pending.set_phase("server_uploading", done=len(audio), total=len(audio))
+    # Some relays answer 200 but keep the file under another name (or not at all). Use the name it reports, then check
+    # the file can be fetched, because that is exactly what the phone is about to do.
+    stored = filename
+    try:
+        reply = response.json()
+        for source in (reply, reply.get("message") if isinstance(reply, dict) else None):
+            if isinstance(source, dict):
+                stored = next((source[k] for k in ("filename", "file_name", "name", "file") if isinstance(source.get(k), str) and source[k].strip()), stored)
+    except ValueError:
+        pass
+    stored = stored.rsplit("/", 1)[-1]
+    print(f"[sio] upload of {filename!r} -> {response.status_code} {response.text[:200]!r} (stored as {stored!r})", flush=True)
+    check = _relay_request("GET", f"{address}/download/{quote(stored)}", stream=True, timeout=30, headers=auth_headers())
+    check.close()
+    if check.status_code == 404:
+        raise PhoneError(f"The Socket.IO server accepted the upload but does not have {stored} afterwards (it answered {response.status_code}: {response.text[:120].strip() or 'no body'}). Check how its /upload route saves files.")
+    return stored
 
 
 def _parse(data, is_error):

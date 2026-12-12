@@ -33,6 +33,8 @@ const describeTransfer = (bytes, seconds) => `${formatSize(bytes)} in ${seconds.
  *  then the speed at which the phone sent the file to the server. The server first gets the whole file from the phone (shown from the
  *  server's status), then the browser downloads it from the server (shown from the bytes that arrive). */
 async function showDownload(filename, reply = {}) {
+    filename = filename || filenameIn(reply);
+    if (!filename) throw new Error("The phone did not say which file it saved.");
     // The phone does not announce the size of a file. For the progress bar the size is taken from the phone's reply if that has one,
     // otherwise estimated from the last download on this page (scaled to the recording length).
     const exact = sizeIn(reply), estimate = exact ? 0 : estimateSize();
@@ -82,6 +84,18 @@ function describeDownloadSpeeds(response, bytes, phoneUpload) {
     if (upload?.seconds > 0) parts.push(`Phone to server: ${describeTransfer(upload.bytes || bytes, upload.seconds)}`);
     if (seconds > 0) parts.push(response.headers.get("X-Transfer-From") === "phone" ? `Phone to server: ${describeTransfer(bytes, seconds)}` : `Downloaded from the server: ${describeTransfer(bytes, seconds)}`);
     return parts.join(". ") || `Downloaded ${formatSize(bytes)}`;
+}
+
+/** The file name in a phone's reply, at the top or inside "message" (as a string or under a common name). */
+function filenameIn(reply) {
+    for (const source of [reply, reply?.message]) {
+        if (typeof source === "string" && source.trim()) return source.trim().split("/").pop();
+        for (const key of ["filename", "fileName", "file_name", "file", "name"]) {
+            const value = source?.[key];
+            if (typeof value === "string" && value.trim()) return value.trim().split("/").pop();
+        }
+    }
+    return "";
 }
 
 /** The file size in a phone's reply, if it has one (under a common name, at the top or inside "message"). Otherwise 0. */

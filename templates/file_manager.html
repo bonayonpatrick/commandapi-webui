@@ -117,6 +117,7 @@
         const toggle = make("button", "btn secondary-btn btn-small fm-more", "⋮");
         toggle.type = "button";
         toggle.setAttribute("data-bs-toggle", "dropdown");
+        toggle.setAttribute("data-bs-display", "static");  // skip Popper positioning so opening the menu never auto-scrolls the list
         toggle.setAttribute("aria-expanded", "false");
         toggle.setAttribute("aria-label", `Actions for ${file.name}`);
         const menu = make("ul", "dropdown-menu dropdown-menu-end");
