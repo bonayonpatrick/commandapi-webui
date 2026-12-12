@@ -33,6 +33,12 @@
         saveSettings({ address: addressInput.value.trim() }, "Connecting...");
     });
 
+    const tokenInput = $("#socketioToken");
+    $("#saveToken")?.addEventListener("click", () => {
+        saveSettings({ token: tokenInput.value.trim() }, "Connecting...");
+    });
+    tokenInput?.addEventListener("keydown", event => { if (event.key === "Enter") $("#saveToken").click(); });
+
     // ---------- Device list: updated live, without reloading the page ----------
     // The server echoes every 10 s on its own. The browser only reads the server's list (cheap, never waits),
     // so a phone shows up within a couple of seconds of answering.

@@ -46,7 +46,6 @@ async function showDownload(filename, reply = {}) {
     liveClient("Downloading to the browser", total);
     const chunks = [];
     let done = 0;
-    const began = performance.now();  // the server already has the whole file here, so this times the browser's download only
     try {
         const reader = response.body.getReader();
         for (let part = await reader.read(); !part.done; part = await reader.read()) {
@@ -60,9 +59,29 @@ async function showDownload(filename, reply = {}) {
     rememberSize(blob.size);
     showBlob($("#preview"), blob);
     $("#placeholder").hidden = true;
-    const browserSeconds = (performance.now() - began) / 1000;
-    const phoneSeconds = Number(response.headers.get("X-Transfer-Seconds"));
-    return `Downloaded ${describeTransfer(blob.size, browserSeconds)}. Phone to server: ${describeTransfer(blob.size, phoneSeconds)}`;
+    return describeDownloadSpeeds(response, blob.size, reply?.phone_upload);
+}
+
+/** The summary of a finished upload to the phone. Over Socket.IO: how fast the file went to the server, then how fast the phone took it.
+ *  Over TCP the file goes straight to the phone, so there is only the total. */
+function describeUploadSpeeds(reply) {
+    const parts = [];
+    if (reply.server_upload) parts.push(`Upload to the server: ${describeTransfer(reply.server_upload.bytes, reply.server_upload.seconds)}`);
+    if (reply.phone_download) parts.push(`Downloaded by the phone: ${describeTransfer(reply.phone_download.bytes, reply.phone_download.seconds)}`);
+    if (!parts.length && reply.upload) parts.push(describeTransfer(reply.upload.bytes, reply.upload.seconds));
+    return parts.join(". ");
+}
+
+/** The summary of a finished download. The server runs on this computer, so the browser's own download from it says nothing
+ *  and is left out; what matters is how fast the phone sent the file to the server, and how fast the server got it from there. */
+function describeDownloadSpeeds(response, bytes, phoneUpload) {
+    const [upBytes, upSeconds] = (response.headers.get("X-Phone-Upload") || "").split(",").map(Number);
+    const upload = phoneUpload || (upSeconds > 0 ? { bytes: upBytes, seconds: upSeconds } : null);
+    const seconds = Number(response.headers.get("X-Transfer-Seconds"));
+    const parts = [];
+    if (upload?.seconds > 0) parts.push(`Phone to server: ${describeTransfer(upload.bytes || bytes, upload.seconds)}`);
+    if (seconds > 0) parts.push(response.headers.get("X-Transfer-From") === "phone" ? `Phone to server: ${describeTransfer(bytes, seconds)}` : `Downloaded from the server: ${describeTransfer(bytes, seconds)}`);
+    return parts.join(". ") || `Downloaded ${formatSize(bytes)}`;
 }
 
 /** The file size in a phone's reply, if it has one (under a common name, at the top or inside "message"). Otherwise 0. */
@@ -111,6 +130,7 @@ function uploadForm(path, form) {
 /** Shows a message under the controls. */
 function setStatus(message = "", isError = false) {
     const status = $("#status");
+    if (!status) return;  // some pages have no status line
     status.textContent = message;
     status.classList.toggle("text-danger", isError);
 }
@@ -201,6 +221,10 @@ async function withProgress(seconds, task) {
 const COMMANDS = {
     camera: "Taking the photo", video_record: "Recording the video", audio_record: "Recording the audio", audio_play: "Playing the audio",
     torch: "Switching the torch", volume_get: "Reading the volume", volume_set: "Setting the volume", battery_info: "Reading the battery", request_file: "Sending the file",
+    device_info: "Reading the device info", system_info: "Reading the system info", list_files: "Listing the files", upload_file: "Saving the file on the phone", delete_file: "Deleting the file", sensors_read: "Reading the sensors", ip_addresses: "Reading the IP addresses",
+    audio_upload: "Saving the audio on the phone", list_audio_files: "Listing the audio files", delete_audio_file: "Deleting the audio file",
+    audio_is_playing: "Checking the playback", audio_pause: "Pausing the audio", audio_resume: "Resuming the audio", audio_stop: "Stopping the audio",
+    bluetooth_get: "Reading Bluetooth", bluetooth_set: "Switching Bluetooth", bluetooth_scan: "Scanning for Bluetooth devices", wifi_scan: "Scanning for Wi-Fi networks",
 };
 
 const live = { tasks: 0, timer: null, began: 0, mode: "server", text: "", progress: null, phaseBegan: 0, server: null, serverAt: 0, polling: false, recording: null, shown: "", estimated: false };
@@ -214,6 +238,8 @@ async function track(task) {
 function liveStart() {
     if (live.tasks++ > 0) return;
     Object.assign(live, { began: Date.now(), mode: "server", text: "", progress: null, phaseBegan: Date.now(), server: null, serverAt: Date.now(), recording: null, shown: "", estimated: false });
+    const line = $("#status");
+    if (line) line.textContent = "";  // a message left by the last task would stop the live updates (liveRender leaves a page's own message alone)
     $("#status")?.setAttribute("aria-live", "off");  // one announcement per second would be too much for a screen reader
     if ($("#progress")) $("#progress").hidden = false;
     live.timer = setInterval(() => { pollServer(); liveRender(); }, 1000);
@@ -268,8 +294,9 @@ function formatElapsed(ms) {
 }
 
 /** "1.2 MB of 3.4 MB (35%, 400 KB/s)", or "1.2 MB (400 KB/s)" when the total is not known */
-function describeProgress(done, total, seconds, approximate = false) {
-    const speed = seconds >= 1 && done > 0 ? `${formatSize(done / seconds)}/s` : "";
+function describeProgress(done, total, seconds, approximate = false, reportedSpeed = 0) {
+    // The phone's own speed is used when it reports one; otherwise it is worked out from the time since the step began
+    const speed = reportedSpeed > 0 ? `${formatSize(reportedSpeed)}/s` : seconds >= 1 && done > 0 ? `${formatSize(done / seconds)}/s` : "";
     if (!total) return speed ? `${formatSize(done)} (${speed})` : formatSize(done);
     const mark = approximate ? "~" : "";
     return `${formatSize(done)} of ${mark}${formatSize(total)} (${mark}${Math.floor(Math.min(done / total, 1) * 100)}%${speed ? `, ${speed}` : ""})`;
@@ -291,13 +318,21 @@ function liveView() {
     const queue = server.waiting ? `, ${server.waiting} more request${server.waiting > 1 ? "s" : ""} waiting` : "";
     // An estimated size that turns out too small is dropped: from then on only the bytes are shown
     const total = live.estimated && activity.done >= activity.total ? 0 : activity.total;
-    const progress = describeProgress(activity.done, total, phaseSeconds, live.estimated);
+    const progress = describeProgress(activity.done, total, phaseSeconds, live.estimated, activity.speed);
     const fraction = total ? activity.done / total : null;
     switch (activity.phase) {
         case "connecting": return { text: `Connecting to ${phoneName}${queue}`, fraction: null };
         case "sending": return { text: `Sending the command to ${phoneName}${queue}`, fraction: null };
         case "uploading": return { text: `Uploading to ${phoneName}: ${progress}`, fraction };
+        // The phone is fetching the file we sent to the relay: still our upload to the phone
+        case "phone_downloading": return { text: `${phoneName} is downloading from the server: ${progress}`, fraction };
+        // Socket.IO: our file is going to the server first (the phone fetches it from there afterwards)
+        case "server_uploading": return { text: `Uploading to the server: ${progress}`, fraction };
+        // The phone is sending its file (a recording, a photo, a file) to the server, which is where it lands first
+        case "phone_uploading": return { text: `Uploading to the server: ${progress}`, fraction };
         case "receiving": return { text: `Receiving the file from ${phoneName}: ${progress}`, fraction };
+        // Socket.IO: the file is on the relay, and the server is now taking it from there
+        case "server_receiving": return { text: `Receiving the file from the server: ${progress}`, fraction };
     }
     // Waiting for the phone's answer. A recording (video_record, audio_record) is counted down from the moment the phone starts it.
     if (live.recording && activity.command.endsWith("_record")) {
@@ -313,6 +348,7 @@ function liveRender() {
     const { text, fraction, bare } = liveView();
     renderBar(fraction);
     const status = $("#status");
+    if (!status) return;  // the page has no status line
     if (status.textContent && status.textContent !== live.shown) return;  // the page has put its own message there (result or error)
     live.shown = bare ? text : `${text} · ${formatElapsed(Date.now() - live.began)}`;
     setStatus(live.shown);
@@ -329,6 +365,48 @@ function renderBar(fraction) {
     bar.style.width = `${percent}%`;
     $("#progressText").textContent = unknown ? "" : `${percent}%`;
 }
+
+// ---------- Small builders shared by the info pages ----------
+
+/** A new element with a class and text. */
+function make(tag, className, text) {
+    const node = document.createElement(tag);
+    node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+}
+
+/** The value at `path` ("a.b" reaches inside a) with its unit, or "-" when it is missing. */
+function readPath(info, path, unit = "") {
+    const value = path.split(".").reduce((object, key) => object?.[key], info);
+    return value === null || value === undefined ? "-" : `${value}${unit}`;
+}
+
+/** A card with a title and label/value rows ([[label, value], ...]), like the ones on the Battery page. */
+function infoPanel(title, rows) {
+    const panel = make("div", "card-panel");
+    panel.append(make("div", "section-title", title));
+    for (const [label, value] of rows) {
+        const row = make("div", "info-row");
+        row.append(make("span", "info-label", label), make("span", "info-value", value));
+        panel.append(row);
+    }
+    return panel;
+}
+
+/** A line of a list: a title with a small line under it on the left, and whatever `side` holds (nodes) on the right. */
+function listItem(title, subtitle, ...side) {
+    const item = make("div", "list-item"), text = make("div", "list-text");
+    text.append(make("div", "list-title", title));
+    if (subtitle) text.append(make("div", "list-sub", subtitle));
+    const right = make("div", "list-side");
+    right.append(...side);
+    item.append(text, right);
+    return item;
+}
+
+/** A small pill. `tone` is "good", "bad" or nothing. */
+const badge = (text, tone = "") => make("span", `status-badge${tone ? " " + tone : ""}`, text);
 
 // ---------- Battery level in the navbar ----------
 

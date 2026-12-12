@@ -11,30 +11,156 @@
     </label>
     <audio id="preview" class="w-100 mt-3" controls hidden></audio>
     {{ progress() }}
-    <button id="play" class="btn action-btn w-100 mt-4">Play on Phone</button>
+    <div class="row g-2 mt-4">
+        <div class="col-8"><button id="upload" class="btn action-btn w-100">Upload to Phone</button></div>
+        <div class="col-4"><button id="playPause" class="btn secondary-btn press-btn w-100" title="Tap to play or pause, hold to stop" aria-label="Play or pause (hold to stop)">Play</button></div>
+    </div>
+</fieldset>
+
+<fieldset class="card-panel mt-3">
+    <div class="section-title" id="filesTitle">Files on the phone</div>
+    <div id="files"></div>
 </fieldset>
 {{ status() }}
 {% endblock %}
 
 {% block scripts %}
 <script>
-    const audioFile = $("#audioFile"), playButton = $("#play");
+    const audioFile = $("#audioFile"), uploadButton = $("#upload"), playPauseButton = $("#playPause");
+    let files = [];       // what the phone has: [{name, size, modified}]
+    let playing = false;  // what audio_is_playing last said
+    let paused = false;   // the audio is paused (the phone's answer, or our own pause since it was last playing)
+
+    // ----- Choosing a file on this computer -----
 
     audioFile.addEventListener("change", () => {
-        playButton.classList.remove("green");
         setStatus();
         $("#fileName").textContent = audioFile.files[0]?.name || "Choose an audio file";
         showBlob($("#preview"), audioFile.files[0]);
     });
 
-    playButton.addEventListener("click", () => busy(playButton, async () => {
+    uploadButton.addEventListener("click", () => busy(uploadButton, async () => {
         const [file] = audioFile.files;
         if (!file) throw new Error("Please select an audio file.");
+        if (files.some(item => item.name === file.name) && !confirm(`${file.name} is already on the phone. Replace it?`)) return;
         const form = new FormData();
         form.append("audio", file);
-        const { upload } = await uploadForm("audio_play", form);
-        playButton.classList.add("green");
-        setStatus(`Playing on the phone. Uploaded ${describeTransfer(upload.bytes, upload.seconds)}`);
+        const reply = await uploadForm("audio_upload", form);
+        await loadFiles().catch(() => {});
+        setStatus(`Uploaded ${reply.message?.filename || file.name}. ${describeUploadSpeeds(reply)}`);
     }, "Uploading..."));
+
+    // ----- The files on the phone -----
+
+    const when = ms => typeof ms === "number" && ms > 0 ? new Date(ms).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "";
+
+    function renderFiles() {
+        $("#filesTitle").textContent = `Files on the phone (${files.length})`;
+        if (!files.length) { $("#files").replaceChildren(make("div", "list-empty", "No audio files on the phone.")); return; }
+        $("#files").replaceChildren(...files.map(file => {
+            const play = make("button", "btn action-btn green btn-small", "Play"), remove = make("button", "btn secondary-btn danger btn-small", "Delete");
+            play.type = remove.type = "button";
+            play.addEventListener("click", () => playFile(file, play));
+            remove.addEventListener("click", () => deleteFile(file, remove));
+            const details = [typeof file.size === "number" ? formatSize(file.size) : "", when(file.modified)].filter(Boolean).join(" · ");
+            return listItem(file.name, details, play, remove);
+        }));
+    }
+
+    async function loadFiles() {
+        let reply;
+        try { reply = await api("audio_files"); }
+        catch (error) { $("#files").replaceChildren(make("div", "list-empty", "No connection")); throw error; }
+        files = [...(reply.message?.files || [])].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+        renderFiles();
+    }
+
+    const playFile = (file, button) => busy(button, async () => {
+        await post("audio_play", { filename: file.name });
+        paused = false;
+        await refreshPlayback().catch(() => {});
+        setStatus(`Playing ${file.name}`);
+    }, SPINNER);
+
+    function deleteFile(file, button) {
+        if (!confirm(`Delete ${file.name} from the phone?`)) return;
+        busy(button, async () => {
+            await post("audio_delete", { filename: file.name });
+            await loadFiles();
+            setStatus(`Deleted ${file.name}`);
+        }, SPINNER);
+    }
+
+    // ----- What the phone is playing (audio_is_playing) -----
+
+    /** The phone's answer may be a plain true/false or an object with the flag inside. */
+    function isPlaying(message) {
+        if (typeof message === "boolean") return message;
+        for (const key of ["playing", "isPlaying", "is_playing"]) if (typeof message?.[key] === "boolean") return message[key];
+        return false;
+    }
+
+    /** The phone's answer may also say the audio is paused. */
+    function isPaused(message) {
+        for (const key of ["paused", "isPaused", "is_paused"]) if (typeof message?.[key] === "boolean") return message[key];
+        return null;
+    }
+
+    /** Stopped shows "Play", paused shows "Resume", playing shows "Pause". */
+    function showButton() {
+        const label = playing ? "Pause" : paused ? "Resume" : "Play";
+        playPauseButton.innerHTML = label;
+        playPauseButton.classList.toggle("playing", playing);
+    }
+
+    async function refreshPlayback() {
+        const { message } = await api("audio_is_playing");
+        playing = isPlaying(message);
+        const reported = isPaused(message);
+        if (playing) paused = false;
+        else if (reported !== null) paused = reported;
+        showButton();
+    }
+
+    // The song can end on its own, so the phone is asked again every 5 seconds (quietly, and not while something else is running)
+    setInterval(() => { if (!document.hidden && !live.tasks) refreshPlayback().catch(() => {}); }, 5000);
+
+    // ----- One tap: play or pause. Hold: stop. -----
+
+    const HOLD_MS = 600;
+    let holdTimer = null, held = false;
+
+    /** Sends audio_pause, audio_resume or audio_stop, then shows what the phone is doing now. */
+    const DONE = { audio_pause: "Paused", audio_resume: "Playing", audio_stop: "Stopped" };
+    const control = async command => {
+        await busy(playPauseButton, async () => {
+            await post(command, {});
+            if (command === "audio_pause") paused = true;
+            if (command === "audio_stop") paused = false;
+            if (command === "audio_resume") paused = false;
+            await refreshPlayback().catch(() => {});
+            setStatus(DONE[command]);
+        }, SPINNER);
+        showButton();  // busy() puts the old label back
+    };
+
+    playPauseButton.addEventListener("pointerdown", event => {
+        if (event.pointerType === "mouse" && event.button !== 0) return;
+        held = false;
+        clearTimeout(holdTimer);
+        holdTimer = setTimeout(() => { held = true; control("audio_stop"); }, HOLD_MS);
+    });
+    for (const type of ["pointerup", "pointerleave", "pointercancel"]) playPauseButton.addEventListener(type, () => clearTimeout(holdTimer));
+    playPauseButton.addEventListener("click", () => {
+        if (held) { held = false; return; }  // the press was a hold: it stopped, it must not also play
+        control(playing ? "audio_pause" : "audio_resume");
+    });
+    playPauseButton.addEventListener("contextmenu", event => event.preventDefault());  // a long press must not open the phone's menu
+
+    track(async () => {
+        const results = await Promise.allSettled([loadFiles(), refreshPlayback()]);
+        const failed = results.find(result => result.status === "rejected");
+        if (failed) throw failed.reason;
+    }).catch(error => setStatus(error.message, true)).finally(() => { $("#progress").hidden = true; });  // the bar is only for uploads
 </script>
 {% endblock %}

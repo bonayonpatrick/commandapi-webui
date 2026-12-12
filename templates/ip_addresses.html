@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status %}
+
+{% block page_class %} page-wide{% endblock %}
+
+{% block content %}
+<div id="interfaces" class="info-grid"></div>
+{{ status() }}
+{% endblock %}
+
+{% block scripts %}
+<script>
+    function render(addresses) {
+        const groups = new Map();  // interface -> its addresses, in the order the phone listed them
+        for (const entry of addresses) {
+            if (!groups.has(entry.interface)) groups.set(entry.interface, []);
+            groups.get(entry.interface).push(entry);
+        }
+        $("#interfaces").replaceChildren(...[...groups].map(([name, entries]) => {
+            const panel = make("div", "card-panel");
+            panel.append(make("div", "section-title", name));
+            // IPv4 first: it is the one people usually need
+            for (const { address, type } of [...entries].sort((a, b) => (a.type === "IPv4" ? 0 : 1) - (b.type === "IPv4" ? 0 : 1))) {
+                panel.append(listItem(address, "", badge(type, type === "IPv4" ? "good" : "")));
+            }
+            return panel;
+        }));
+        if (!groups.size) setStatus("The phone reported no IP addresses.");
+    }
+
+    async function load() { setStatus(); render((await api("ip_addresses")).message.addresses || []); }
+
+    track(load).catch(error => setStatus(error.message, true));
+</script>
+{% endblock %}

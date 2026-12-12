@@ -1,0 +1,202 @@
+{% extends "base.html" %}
+{% from "_macros.html" import progress, status %}
+
+{% block content %}
+<fieldset class="card-panel">
+    <div class="fm-path-row">
+        <button id="up" class="btn secondary-btn btn-small" type="button">Up</button>
+        <div class="fm-path" id="path">Loading...</div>
+        <button id="openUpload" class="btn action-btn btn-small" type="button" data-bs-toggle="modal" data-bs-target="#uploadModal">Upload</button>
+    </div>
+</fieldset>
+
+<fieldset class="card-panel mt-3">
+    <div class="section-title" id="filesTitle">Files</div>
+    <div id="files"></div>
+</fieldset>
+{{ status() }}
+
+<div class="modal fade" id="uploadModal" tabindex="-1" aria-labelledby="uploadModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="uploadModalLabel">Upload to this folder</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <label class="dropzone" for="fileInput">
+                    <span class="dz-icon"></span>
+                    <span class="dz-title" id="fileName">Choose a file</span>
+                    <span class="dz-hint">Tap or click to browse. Maximum file size: {{ max_file_mb }} MB.</span>
+                    <input type="file" id="fileInput" aria-label="File to upload">
+                </label>
+                {{ progress() }}
+                <div class="mt-4"><button id="upload" class="btn action-btn w-100" type="button">Upload</button></div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const fileInput = $("#fileInput"), uploadButton = $("#upload"), upButton = $("#up"), uploadModal = document.getElementById("uploadModal");
+    let current = "", parent = null, root = null;  // the folder on the phone that is open, and its parent and the phone's main storage
+
+    const joinPath = (folder, name) => folder.endsWith("/") ? folder + name : `${folder}/${name}`;
+    const when = ms => typeof ms === "number" && ms > 0 ? new Date(ms).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "";
+
+    // ----- Browsing -----
+
+    /** Opens a folder on the phone and lists it. */
+    async function openFolder(path) {
+        let message;
+        try { ({ message } = await api(`list_files?path=${encodeURIComponent(path)}`)); }
+        catch (error) { $("#files").replaceChildren(make("div", "list-empty", "No connection")); throw error; }
+        current = message.path;
+        parent = message.parent;
+        root = message.root;
+        $("#path").textContent = current;
+        upButton.disabled = !parent;
+        renderFiles(message.files || []);
+    }
+
+    upButton.addEventListener("click", () => { if (parent) busy(upButton, () => openFolder(parent)); });
+
+    const FOLDER_ICON = '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8l-2-2z"/></svg>';
+    const FILE_ICON = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>';
+
+    /** The icon at the left of a row: a folder, a PY badge for Python files, or a plain file. */
+    function fileIcon(file) {
+        const icon = make("span", "fm-icon");
+        if (file.directory) { icon.classList.add("folder"); icon.innerHTML = FOLDER_ICON; }
+        else {
+            // Every file gets a badge with its extension (PY, PDF, MP3...); a file without one gets the plain file icon
+            const extension = file.name.includes(".") ? file.name.split(".").pop().slice(0, 4).toUpperCase() : "";
+            if (extension) { icon.classList.add("py"); icon.textContent = extension; }
+            else icon.innerHTML = FILE_ICON;
+        }
+        return icon;
+    }
+
+    /** Downloads a file from the phone with the same status as the other pages: the phone's transfer, then the browser's. */
+    function downloadFile(file, target) {
+        return track(async () => {
+            liveServer();  // the phone sends the file to the server first (its speed comes from the server's status)
+            let response;
+            try { response = await fetch(`/api/${DEVICE}/request_file?path=${encodeURIComponent(target)}`); } catch { throw new Error(NO_SERVER); }
+            if (!response.ok) throw new Error((await response.json().catch(() => ({}))).message || "Could not download the file");
+            const total = Number(response.headers.get("Content-Length")) || 0;
+            liveClient("Downloading to the browser", total);
+            const chunks = [];
+            let done = 0;
+            try {
+                const reader = response.body.getReader();
+                for (let part = await reader.read(); !part.done; part = await reader.read()) {
+                    chunks.push(part.value);
+                    done += part.value.length;
+                    live.progress.done = done;
+                }
+            } catch { throw new Error("The download was interrupted. Check your connection."); }
+            const blob = new Blob(chunks);
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = file.name;
+            document.body.append(link);
+            link.click();
+            link.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 60000);
+            return `Downloaded ${file.name}. ${describeDownloadSpeeds(response, blob.size)}`;
+        }).then(message => setStatus(message));
+    }
+
+    /** The ⋮ menu of a file: Download and Delete. Folders have no menu. */
+    function moreMenu(file, target) {
+        const wrap = make("div", "dropdown");
+        const toggle = make("button", "btn secondary-btn btn-small fm-more", "⋮");
+        toggle.type = "button";
+        toggle.setAttribute("data-bs-toggle", "dropdown");
+        toggle.setAttribute("aria-expanded", "false");
+        toggle.setAttribute("aria-label", `Actions for ${file.name}`);
+        const menu = make("ul", "dropdown-menu dropdown-menu-end");
+        const downloadLink = make("button", "dropdown-item", "Download");
+        downloadLink.type = "button";
+        downloadLink.addEventListener("click", () => downloadFile(file, target));
+        const remove = make("button", "dropdown-item danger", "Delete");
+        remove.type = "button";
+        remove.addEventListener("click", () => deleteFile(file, target, remove));
+        menu.replaceChildren(...[downloadLink, remove].map(node => { const li = make("li"); li.append(node); return li; }));
+        wrap.append(toggle, menu);
+        return wrap;
+    }
+
+    /** Opens a folder from its row: the folder icon becomes a loading bar and the row is dimmed while the phone lists it. */
+    async function enterFolder(row, target) {
+        if (row.classList.contains("loading")) return;
+        row.classList.add("loading");
+        row.querySelector(".fm-icon")?.replaceChildren(make("span", "fm-loading-bar"));
+        try { await track(() => openFolder(target)); }
+        catch (error) { setStatus(error.message, true); }
+        finally { row.classList.remove("loading"); }
+    }
+
+    function renderFiles(files) {
+        $("#filesTitle").textContent = `Files (${files.length})`;
+        if (!files.length) { $("#files").replaceChildren(make("div", "list-empty", "This folder is empty.")); return; }
+        $("#files").replaceChildren(...files.map(file => {
+            const target = joinPath(current, file.name);
+            const details = file.directory ? "Folder" : [typeof file.size === "number" ? formatSize(file.size) : "", when(file.modified)].filter(Boolean).join(" · ");
+            if (file.directory) {
+                // A folder opens when its row is clicked; it cannot be deleted from here
+                const row = listItem(file.name, details);
+                row.prepend(fileIcon(file));
+                row.classList.add("fm-folder");
+                row.setAttribute("role", "button");
+                row.tabIndex = 0;
+                const open = () => enterFolder(row, target);
+                row.addEventListener("click", open);
+                row.addEventListener("keydown", event => { if (event.key === "Enter") open(); });
+                return row;
+            }
+            const row = listItem(file.name, details, moreMenu(file, target));
+            row.prepend(fileIcon(file));
+            return row;
+        }));
+    }
+
+    // ----- Upload and delete -----
+
+    fileInput.addEventListener("change", () => { $("#fileName").textContent = fileInput.files[0]?.name || "Choose a file"; });
+
+    uploadButton.addEventListener("click", () => busy(uploadButton, async () => {
+        const [file] = fileInput.files;
+        if (!file) throw new Error("Please select a file.");
+        const form = new FormData();
+        form.append("file", file);
+        form.append("path", current);
+        const reply = await uploadForm("upload_file", form);
+        fileInput.value = "";
+        $("#fileName").textContent = "Choose a file";
+        bootstrap.Modal.getInstance(uploadModal)?.hide();
+        await openFolder(current);
+        setStatus(`Uploaded ${file.name}. ${describeUploadSpeeds(reply)}`);
+    }, "Uploading..."));
+
+    function deleteFile(file, target, button) {
+        if (!confirm(`Delete ${file.name} from the phone?`)) return;
+        busy(button, async () => {
+            await post("delete_file", { path: target, recursive: false });
+            await openFolder(current);
+        }, SPINNER);
+    }
+
+    // The phone's main storage is the starting folder
+    track(async () => {
+        let message;
+        try { ({ message } = await api("list_files")); }
+        catch (error) { $("#path").textContent = "-"; $("#files").replaceChildren(make("div", "list-empty", "No connection")); throw error; }
+        await openFolder(message.root || message.path);
+    }).catch(error => setStatus(error.message, true)).finally(() => { $("#progress").hidden = true; });  // the bar is only for uploads
+</script>
+{% endblock %}

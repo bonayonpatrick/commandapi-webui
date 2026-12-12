@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status %}
+
+{% block page_class %} page-wide{% endblock %}
+
+{% block content %}
+<div id="sections" class="info-grid"></div>
+{{ status() }}
+{% endblock %}
+
+{% block scripts %}
+<script>
+    /** 369506555 ms -> "4 d 6 h 38 min" */
+    function formatUptime(ms) {
+        const total = Math.floor(Number(ms) / 60000);
+        if (!Number.isFinite(total)) return "-";
+        const days = Math.floor(total / 1440), hours = Math.floor(total % 1440 / 60), minutes = total % 60;
+        return [days && `${days} d`, (days || hours) && `${hours} h`, `${minutes} min`].filter(Boolean).join(" ");
+    }
+
+    function render(info) {
+        const size = info.screenWidthPx && info.screenHeightPx ? `${info.screenWidthPx} × ${info.screenHeightPx} px` : "-";
+        $("#sections").replaceChildren(
+            infoPanel("Device", [["Manufacturer", readPath(info, "manufacturer")], ["Brand", readPath(info, "brand")], ["Model", readPath(info, "model")], ["Device", readPath(info, "device")], ["Board", readPath(info, "board")]]),
+            infoPanel("Software", [["Android version", readPath(info, "androidVersion")], ["SDK level", readPath(info, "sdkInt")]]),
+            infoPanel("Display", [["Resolution", size], ["Density", readPath(info, "density", "x")]]),
+            infoPanel("System", [["Uptime", formatUptime(info.uptimeMillis)]]),
+        );
+    }
+
+    async function load() { render((await api("device_info")).message); }
+
+    track(load).catch(error => setStatus(error.message, true));
+</script>
+{% endblock %}

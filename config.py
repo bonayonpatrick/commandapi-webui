@@ -21,22 +21,35 @@ DEFAULT_DEVICE = next(iter(DEVICES))
 PAGES = {
     "camera": "Camera",
     "battery_info": "Battery Info",
+    "system_info": "System Info",
     "video_record": "Video Record",
     "torch": "Torch",
     "audio_record": "Audio Record",
     "audio_play": "Audio Play",
+    "file_manager": "File Manager",
     "volume": "Volume",
+    "device_info": "Device Info",
+    "sensors_read": "Sensors",
+    "ip_addresses": "IP Addresses",
+    "bluetooth": "Bluetooth",
+    "wifi_scan": "Wi-Fi Scan",
 }
 
 # Audio upload. This page accepts up to 5 MB (the Android app itself refuses anything above 32 MB)
 ALLOWED_AUDIO = {"mp3", "wav", "ogg", "m4a", "aac"}
 MAX_AUDIO_BYTES = 5 * 1024 * 1024
 
+# File Manager uploads (the Android app accepts up to 32 MB)
+MAX_FILE_BYTES = 32 * 1024 * 1024
+
 # Timeouts in seconds
 CONNECT_TIMEOUT = 10
 DEFAULT_TIMEOUT = 10
 CAMERA_TIMEOUT = 20  # opening the camera and taking the photo
 UPLOAD_TIMEOUT = 60
+BLUETOOTH_SCAN_TIMEOUT = 40  # the phone scans for 10-20 seconds before it answers
+WIFI_SCAN_TIMEOUT = 20
+SENSORS_READ_TIMEOUT = 30  # sensors_read is slow
 MAX_RECORD_SECONDS = 300  # the longest recording the Android app accepts
 MAX_VIDEO_SECONDS = 60  # the longest video this UI records (1 minute)
 MAX_AUDIO_RECORD_SECONDS = 120  # the longest audio recording this UI makes (2 minutes)

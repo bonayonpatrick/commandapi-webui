@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status %}
+
+{% block page_class %} page-wide{% endblock %}
+
+{% block content %}
+<div id="sections" class="battery-sections flush"></div>
+{{ status() }}
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const FULL_AT = 90;  // from this percent the bar turns red
+
+    function el(tag, className, text) {
+        const node = document.createElement(tag);
+        node.className = className;
+        node.textContent = text;
+        return node;
+    }
+
+    /** 8059043840 -> "8.06 GB" (decimal, the way phones and storage makers count). */
+    function size(bytes) {
+        if (bytes === null || bytes === undefined) return "-";
+        const units = ["B", "KB", "MB", "GB", "TB"];
+        let value = Number(bytes), unit = 0;
+        while (value >= 1000 && unit < units.length - 1) { value /= 1000; unit++; }
+        return `${value.toFixed(unit < 2 ? 0 : 2)} ${units[unit]}`;
+    }
+
+    function panel(title, info) {
+        const box = el("div", "card-panel usage-panel");
+        if (!info) { box.append(el("div", "section-title", title), el("div", "info-label", "Not reported by the phone")); return box; }
+        const full = info.percent >= FULL_AT;
+        const percent = el("div", "usage-percent" + (full ? " warn" : ""), `${info.percent}%`);
+        const bar = el("div", "progress-bar" + (full ? " warn" : ""), "");
+        bar.style.width = `${Math.min(100, info.percent)}%`;
+        const track = el("div", "progress", "");
+        track.append(bar);
+        box.append(el("div", "section-title", title), percent, track);
+        for (const [label, value] of [["Used", size(info.usedBytes)], ["Free", size(info.freeBytes)], ["Total", size(info.totalBytes)]]) {
+            const row = el("div", "info-row");
+            row.append(el("span", "info-label", label), el("span", "info-value", value));
+            box.append(row);
+        }
+        return box;
+    }
+
+    function render(info) {
+        $("#sections").replaceChildren(panel("RAM", info.ram), panel("Storage", info.storage));
+    }
+
+    async function load() {
+        const { message } = await api("system_info");
+        render(message);
+    }
+
+    track(load).catch(error => setStatus(error.message, true));
+</script>
+{% endblock %}

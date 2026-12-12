@@ -25,6 +25,20 @@ Add one line to `DEVICES` in `config.py`.
 2. `app.py`: add a route like the others, e.g. `jsonify(phone.send("my_command", some_field=...))`.
 3. `templates/my_page.html`: extend `base.html`. In the page script, call `post("my_command", {...})`, wrap the click handler in `busy(button, async () => {...})` and show results with `setStatus()`.
 
+## Pages
+Camera, Battery Info, Video Record, Torch, Audio Record, Audio Play (with pause/resume), Volume, plus:
+
+| Page | Command(s) | Notes |
+|---|---|---|
+| Device Info | `device_info` | Model, Android version, display, uptime. |
+| Sensors | `sensors_read` | One slow `sensors_read` of every sensor when the page opens (refresh the page to read again); nothing refreshes by itself. Tapping a sensor opens a window that reads just that sensor (`sensors_read` + `sensor`) about once a second until it is closed. |
+| IP Addresses | `ip_addresses` | Grouped by interface, IPv4 first. |
+| Bluetooth | `bluetooth_get`, `bluetooth_set`, `bluetooth_scan` | On/off switch and a 10-20 s scan (timeout: `BLUETOOTH_SCAN_TIMEOUT`). |
+| Wi-Fi Scan | `wifi_scan` | Sorted by signal; the phone returns nothing unless its Location is on. |
+
+Audio Play works with the audio files saved on the phone: **Upload to Phone** (`audio_upload`, the file follows the command; the name is cleaned up first), a list of the phone's files (`list_audio_files`, may be empty) with **Play** (`audio_play` + `filename`) and **Delete** (`delete_audio_file` + `filename`) on every row.
+The phone is asked `audio_is_playing` on load, after every action and every 5 s: the button next to Upload says **Playing** (green) or **Resume**, and the playing file's row gets a "Playing" mark when the reply names the file (`filename`/`file`/`name`).
+
 ## Two transports: TCP or Socket.IO
 
 The navbar's gear icon opens **Connection**, where you can:
@@ -32,6 +46,9 @@ The navbar's gear icon opens **Connection**, where you can:
   (phones and this server both connect to a shared relay server, e.g. one running the Flask+Socket.IO
   code you'd point your Android app at; commands are relayed by the phone's `sender` uuid).
 - Edit the **Socket.IO server address** at any time; saving it reconnects right away.
+- Set the **Auth token** if the relay is secured with `Authorization: Bearer <token>`. It is sent on the Socket.IO
+  connection and on `/upload` and `/download`. It is stored in `instance/socketio_settings.json` (git-ignored) and is
+  never sent back to the browser. Leave it empty and press Save to remove it.
 - In Socket.IO mode, the device dropdown lists every phone that has answered an `echo` broadcast, with
   a pencil icon next to each one to give it a friendly name instead of its uuid. "Discover devices"
   re-broadcasts `echo` and waits ~2.5s for replies.

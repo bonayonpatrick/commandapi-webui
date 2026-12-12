@@ -177,6 +177,44 @@ fieldset.card-panel:disabled { opacity: .85; }
 .battery-sections { display: grid; gap: 14px; margin-top: 14px; }
 .battery-sections:empty { display: none; }  /* nothing loaded (e.g. an error): no extra gap above the status line */
 
+
+/* ---------- Info pages (device info, sensors, IP, Bluetooth, Wi-Fi) ---------- */
+.info-grid { display: grid; gap: 14px; }
+.info-grid:empty { display: none; }
+.list-panel { margin-top: 14px; padding-top: 14px; padding-bottom: 6px; }
+.list-panel:empty { display: none; }
+.list-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.list-item:last-child { border-bottom: none; }
+.list-text { min-width: 0; }
+.list-title { font-weight: 600; overflow-wrap: anywhere; }
+.list-sub { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.list-side { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.list-empty { padding: 14px 0 18px; color: var(--muted); text-align: center; }
+.status-badge.good { color: var(--good); background: rgba(34, 197, 94, .14); }
+.status-badge.bad { color: #fb7185; background: rgba(244, 63, 94, .14); }
+.state-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 14px; }
+.hint { margin: 10px 2px 0; color: var(--muted); font-size: 13px; }
+.signal { display: inline-flex; align-items: flex-end; gap: 2px; height: 16px; }
+.signal i { display: block; width: 4px; background: var(--line-light); border-radius: 1px; }
+.signal i:nth-child(1) { height: 5px; } .signal i:nth-child(2) { height: 8px; } .signal i:nth-child(3) { height: 12px; } .signal i:nth-child(4) { height: 16px; }
+.signal i.on { background: var(--accent-text); }
+.pulse-dot { display: inline-block; width: 8px; height: 8px; margin-right: 6px; background: var(--good); border-radius: 50%; animation: pulse 1s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .25; } }
+
+@media (min-width: 768px) {
+    .info-grid { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+}
+
+body[data-page="wifi_scan"] .list-panel { margin-top: 0; }  /* nothing above the list on the Wi-Fi page */
+body[data-page="sensors_read"] #status { margin-top: 0 !important; }  /* the Sensors page has nothing above its status message */
+.secondary-btn.playing, fieldset:disabled .secondary-btn.playing { color: #fff; background: #16a34a; border-color: #16a34a; }
+.press-btn { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
+.btn-small { min-height: 36px; padding: 6px 14px; font-size: 13px; border-radius: 10px; }
+.secondary-btn.danger { color: #fb7185; }
+.sensor-card { cursor: pointer; transition: border-color .15s; }
+.sensor-card:hover, .sensor-card:focus-visible { border-color: var(--accent); outline: none; }
+.modal-header .list-sub { margin-top: 2px; }
+
 /* ---------- Tablet / desktop ---------- */
 @media (min-width: 768px) {
     .topbar { padding-left: 26px; padding-right: 26px; }
@@ -193,3 +231,39 @@ fieldset.card-panel:disabled { opacity: .85; }
 @media (max-width: 400px) {
     .device-dropdown, .battery-pill { padding: 8px 10px; font-size: 13px; }
 }
+
+/* ---------- System Info page (usage bars for RAM and storage) ---------- */
+.usage-percent { color: var(--text); font-size: 40px; font-weight: 800; letter-spacing: -.03em; line-height: 1.1; }
+.usage-percent.warn { color: var(--bad); }
+.progress-bar.warn { background: var(--bad); }
+.usage-panel .progress, .battery-hero .progress { height: 10px; }
+.usage-panel .progress { margin: 12px 0 8px; }
+.battery-sections.flush { margin-top: 0; }
+
+/* Long menus (pages, devices) scroll instead of running off the screen */
+.dropdown-menu { max-height: min(70vh, calc(100dvh - 120px)); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+
+/* Hide the scrollbar of long menus (they still scroll) */
+.dropdown-menu { scrollbar-width: none; -ms-overflow-style: none; }
+.dropdown-menu::-webkit-scrollbar { display: none; }
+
+/* ---------- File Manager (path bar) ---------- */
+.fm-path-row { display: flex; align-items: center; gap: 10px; }
+.fm-path { flex: 1; min-width: 0; color: var(--muted); font-size: 13.5px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.fm-folder { cursor: pointer; border-radius: 10px; }
+.fm-folder:hover, .fm-folder:focus-visible { background: var(--raised); outline: none; }
+.fm-more { min-width: 36px; padding: 4px 10px; font-size: 18px; line-height: 1; }
+.dropdown-item.danger { color: #fb7185; }
+.fm-icon { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; border-radius: 10px; background: var(--raised); color: var(--muted); }
+.fm-icon.folder { color: var(--accent-text); }
+.fm-icon.py { background: rgba(59, 130, 246, .16); color: #60a5fa; font-size: 12px; font-weight: 800; letter-spacing: .04em; }
+.list-item > .list-text { flex: 1 1 auto; }
+.list-item { gap: 12px; }
+.fm-folder.loading { opacity: .45; pointer-events: none; }
+.fm-loading-bar { position: relative; display: block; width: 22px; height: 3px; border-radius: 999px; background: var(--line-light); overflow: hidden; }
+.fm-loading-bar::after { content: ""; position: absolute; inset: 0 auto 0 -40%; width: 40%; background: var(--accent); border-radius: 999px; animation: fm-slide 1s ease-in-out infinite; }
+@keyframes fm-slide { 0% { left: -40%; } 100% { left: 100%; } }
+
+
+/* The status line on these pages sits right under the content, without the extra top margin */
+body[data-page="wifi_scan"] #status, body[data-page="ip_addresses"] #status, body[data-page="device_info"] #status { margin-top: 0 !important; }

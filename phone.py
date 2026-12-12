@@ -52,10 +52,13 @@ class Phone:
         if audio: data["upload"] = {"bytes": len(audio), "seconds": seconds}
         return data
 
-    def download(self, filename, timeout=config.DEFAULT_TIMEOUT, expected=0):
+    transfer_source = "phone"  # over TCP the time of a download is the phone sending the file to the server
+
+    def download(self, filename=None, timeout=config.DEFAULT_TIMEOUT, expected=0, path=None, stats=None):
         """A file the phone saved, as (bytes, seconds the transfer took). Raises FileNotFoundError if the phone does not have it.
         `expected` is the size the browser expects (0 = unknown); it only lets the page show a progress bar, the phone does not announce a size."""
-        with self._session("request_file", {"filename": filename}, timeout) as sock:
+        fields = {"path": path} if path is not None else {"filename": filename}
+        with self._session("request_file", fields, timeout) as sock:
             sock.shutdown(socket.SHUT_WR)
             self._phase("waiting")
             status = sock.recv(1)
@@ -63,7 +66,7 @@ class Phone:
             if status == b"\x01": self._phase("receiving", total=expected)
             content = _read_all(sock, self._progress) if status == b"\x01" else b""
             seconds = time.perf_counter() - started
-        if status == b"\x00": raise FileNotFoundError(filename)
+        if status == b"\x00": raise FileNotFoundError(path or filename)
         if status != b"\x01": raise PhoneError("The phone refused the request (wrong token or invalid file name)")
         return content, seconds
 

@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status %}
+
+{% block content %}
+<div id="networks" class="card-panel list-panel" hidden></div>
+{{ status() }}
+{% endblock %}
+
+{% block scripts %}
+<script>
+    /** The channel number from the frequency in MHz */
+    function channelOf(mhz) {
+        if (mhz === 2484) return 14;
+        if (mhz >= 2412 && mhz <= 2472) return (mhz - 2407) / 5;
+        if (mhz >= 5160 && mhz <= 5885) return (mhz - 5000) / 5;
+        if (mhz >= 5955) return (mhz - 5950) / 5;
+        return null;
+    }
+
+    const bandOf = mhz => mhz < 3000 ? "2.4 GHz" : mhz < 5900 ? "5 GHz" : "6 GHz";
+
+    /** "[WPA2-PSK-CCMP][RSN-PSK-CCMP][ESS]" -> "WPA2" */
+    function securityOf(capabilities = "") {
+        if (/SAE/.test(capabilities)) return "WPA3";
+        if (/RSN|WPA2/.test(capabilities)) return "WPA2";
+        if (/WPA/.test(capabilities)) return "WPA";
+        if (/WEP/.test(capabilities)) return "WEP";
+        return "Open";
+    }
+
+    function signal(dbm) {
+        const bars = dbm >= -50 ? 4 : dbm >= -60 ? 3 : dbm >= -70 ? 2 : 1;
+        const node = make("span", "signal");
+        node.setAttribute("aria-hidden", "true");
+        for (let index = 1; index <= 4; index++) node.append(make("i", index <= bars ? "on" : ""));
+        return node;
+    }
+
+    function showNetworks(networks) {
+        const panel = $("#networks");
+        panel.hidden = false;
+        panel.replaceChildren(make("div", "section-title", `Networks (${networks.length})`));
+        if (!networks.length) panel.append(make("div", "list-empty", "No networks found. Turn on Location on the phone and refresh the page."));
+        for (const network of [...networks].sort((a, b) => b.levelDbm - a.levelDbm)) {
+            const channel = channelOf(network.frequencyMHz), security = securityOf(network.capabilities);
+            const details = [network.bssid, `${bandOf(network.frequencyMHz)}${channel ? ` · ch ${channel}` : ""}`, network.wps ? "WPS" : ""].filter(Boolean).join(" · ");
+            panel.append(listItem(network.ssid || "Hidden network", details,
+                badge(security, security === "Open" ? "bad" : ""), make("span", "", `${network.levelDbm} dBm`), signal(network.levelDbm)));
+        }
+    }
+
+    async function scan() {
+        const { message } = await api("wifi_scan");
+        showNetworks(message.networks || []);
+    }
+
+    track(scan).catch(error => setStatus(error.message, true));
+</script>
+{% endblock %}

@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status %}
+
+{% block page_class %} page-wide{% endblock %}
+
+{% block content %}
+<div id="sensors" class="info-grid"></div>
+{{ status() }}
+
+<div class="modal fade" id="sensorModal" tabindex="-1" aria-labelledby="sensorTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div class="min-w-0">
+                    <h5 class="modal-title" id="sensorTitle"></h5>
+                    <div class="list-sub" id="sensorSub"></div>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row g-2" id="sensorValues"></div>
+                <div class="status-line" id="sensorStatus" role="status"></div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const XYZ = ["X", "Y", "Z"], BIAS = ["Bias X", "Bias Y", "Bias Z"];
+    // sensor type (without "android.sensor.") -> [what each number is, unit]; anything else is shown as "Value 1", "Value 2"...
+    const LAYOUTS = {
+        accelerometer: [XYZ, "m/s²"], gravity: [XYZ, "m/s²"], linear_acceleration: [XYZ, "m/s²"],
+        accelerometer_uncalibrated: [[...XYZ, ...BIAS], "m/s²"],
+        magnetic_field: [XYZ, "µT"], magnetic_field_uncalibrated: [[...XYZ, ...BIAS], "µT"],
+        gyroscope: [XYZ, "rad/s"], gyroscope_uncalibrated: [[...XYZ, "Drift X", "Drift Y", "Drift Z"], "rad/s"],
+        orientation: [["Azimuth", "Pitch", "Roll"], "°"],
+        light: [["Light"], "lx"], proximity: [["Distance"], ""],
+        rotation_vector: [["X", "Y", "Z", "W", "Heading accuracy"], ""], geomagnetic_rotation_vector: [["X", "Y", "Z", "W", "Heading accuracy"], ""],
+        game_rotation_vector: [["X", "Y", "Z", "W"], ""],
+        step_counter: [["Steps"], ""], hinge: [["Angle"], "°"],
+    };
+
+    let sensors = [];          // the last sensors_read of every sensor: name, type, values, accuracy
+
+    const typeOf = sensor => (sensor.type || "").replace("android.sensor.", "");
+    const titleOf = sensor => typeOf(sensor).replaceAll("_", " ") || sensor.name;
+    /** 78.45360565185547 -> "78.45", 5.96e-8 stays "5.96e-8" */
+    const short = value => typeof value === "number" ? String(Number(value.toPrecision(5))) : "-";
+    const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+    // ---------- The list ----------
+
+    function renderList() {
+        $("#sensors").replaceChildren(...sensors.map(sensor => {
+            const card = infoPanel(titleOf(sensor), [["Name", sensor.name], ["Values", sensor.values?.length ? sensor.values.map(short).join(", ") : "No reading"]]);
+            card.classList.add("sensor-card");
+            card.tabIndex = 0;
+            card.setAttribute("role", "button");
+            card.setAttribute("aria-label", `Watch ${titleOf(sensor)} live`);
+            card.addEventListener("click", () => openSensor(sensor));
+            card.addEventListener("keydown", event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openSensor(sensor); } });
+            return card;
+        }));
+    }
+
+    async function load() {
+        const { message } = await api("sensors_read");
+        sensors = message.sensors || [];
+        renderList();
+    }
+
+    track(load).catch(error => setStatus(error.message, true));  // refresh the page to read the sensors again
+
+    // ---------- One sensor, live, in a window ----------
+
+    const modalElement = $("#sensorModal"), modal = new bootstrap.Modal(modalElement);
+    let watching = 0;  // which watcher is current; 0 = none (the window is closed)
+
+    function showValues(sensor, values) {
+        const box = $("#sensorValues");
+        if (!values?.length) {
+            box.replaceChildren(make("div", "list-empty col-12", "No reading right now. This sensor only reports when something happens."));
+            return;
+        }
+        const [labels, unit] = LAYOUTS[typeOf(sensor)] || [[], ""];
+        box.replaceChildren(...values.map((value, index) => {
+            const column = make("div", values.length === 1 ? "col-12" : "col-6 col-sm-4"), card = make("div", "metric-card");
+            card.append(make("div", "metric-value", `${short(value)}${unit ? " " + unit : ""}`), make("div", "metric-label", labels[index] || `Value ${index + 1}`));
+            column.append(card);
+            return column;
+        }));
+    }
+
+    function showProblem(message) {
+        const line = $("#sensorStatus");
+        line.textContent = message || "";
+        line.classList.toggle("text-danger", !!message);
+    }
+
+    /** Reads this one sensor until the window closes. A new request starts 1 s after the previous one started, or as soon as the
+     *  previous one is finished if the phone needs longer, so the phone never gets two requests at once. */
+    async function watch(sensor) {
+        const mine = ++watching;
+        while (watching === mine) {
+            const began = Date.now();
+            if (!document.hidden) {
+                try {
+                    const { message } = await api(`sensors_read?sensor=${encodeURIComponent(sensor.type)}`);
+                    if (watching !== mine) return;
+                    const entry = (message.sensors || []).find(item => item.name === sensor.name) || (message.sensors || [])[0];
+                    showValues(sensor, entry?.values);
+                    showProblem();
+                } catch (error) {
+                    if (watching !== mine) return;
+                    showProblem(error.message);
+                }
+            }
+            await sleep(Math.max(0, 1000 - (Date.now() - began)));
+        }
+    }
+
+    function openSensor(sensor) {
+        $("#sensorTitle").textContent = titleOf(sensor);
+        $("#sensorSub").textContent = [sensor.name, sensor.vendor].filter(Boolean).join(" · ");
+        showProblem();
+        showValues(sensor, sensor.values);  // the value from the page's read, until the first live one arrives
+        modal.show();
+        watch(sensor);
+    }
+
+    modalElement.addEventListener("hidden.bs.modal", () => { watching = 0; });
+</script>
+{% endblock %}
