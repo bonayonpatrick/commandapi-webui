@@ -448,7 +448,7 @@ class SioPhone:
         info = _manager.status_for(self.uuid)
         return {"name": self.name, "waiting": info["waiting"], "activity": info["activity"]}
 
-    def send(self, command, timeout=10, audio=b"", **fields):
+    def send(self, command, timeout=config.DEFAULT_TIMEOUT, audio=b"", **fields):
         def body(pending):
             relay_seconds = 0.0
             if audio:

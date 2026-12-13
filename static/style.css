@@ -268,3 +268,7 @@ body[data-page="sensors_read"] #status { margin-top: 0 !important; }  /* the Sen
 
 /* The status line on these pages sits right under the content, without the extra top margin */
 body[data-page="wifi_scan"] #status, body[data-page="ip_addresses"] #status, body[data-page="device_info"] #status { margin-top: 0 !important; }
+
+/* System Info: the status line follows the panel grid's 14px gap, and has no top margin when there are no panels (e.g. an error) */
+body[data-page="system_info"] #status { margin-top: 0 !important; }
+body[data-page="system_info"] .battery-sections:not(:empty) + #status { margin-top: 14px !important; }

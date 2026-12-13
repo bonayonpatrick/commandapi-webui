@@ -44,11 +44,11 @@ MAX_FILE_BYTES = 32 * 1024 * 1024
 
 # Timeouts in seconds
 CONNECT_TIMEOUT = 10
-DEFAULT_TIMEOUT = 10
-CAMERA_TIMEOUT = 20  # opening the camera and taking the photo
+DEFAULT_TIMEOUT = 30
+CAMERA_TIMEOUT = 30  # opening the camera and taking the photo
 UPLOAD_TIMEOUT = 60
 BLUETOOTH_SCAN_TIMEOUT = 40  # the phone scans for 10-20 seconds before it answers
-WIFI_SCAN_TIMEOUT = 20
+WIFI_SCAN_TIMEOUT = 30
 SENSORS_READ_TIMEOUT = 30  # sensors_read is slow
 MAX_RECORD_SECONDS = 300  # the longest recording the Android app accepts
 MAX_VIDEO_SECONDS = 60  # the longest video this UI records (1 minute)
