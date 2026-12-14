@@ -76,7 +76,8 @@
     // ---------- One sensor, live, in a window ----------
 
     const modalElement = $("#sensorModal"), modal = new bootstrap.Modal(modalElement);
-    let watching = 0;  // which watcher is current; 0 = none (the window is closed)
+    let watchId = 0;     // counts up forever, so an old watcher can never match a new one
+    let current = null;  // id of the one watcher allowed to draw; null = none (the window is closed)
 
     function showValues(sensor, values) {
         const box = $("#sensorValues");
@@ -102,18 +103,18 @@
     /** Reads this one sensor until the window closes. A new request starts 1 s after the previous one started, or as soon as the
      *  previous one is finished if the phone needs longer, so the phone never gets two requests at once. */
     async function watch(sensor) {
-        const mine = ++watching;
-        while (watching === mine) {
+        const mine = current = ++watchId;
+        while (current === mine) {
             const began = Date.now();
             if (!document.hidden) {
                 try {
                     const { message } = await api(`sensors_read?sensor=${encodeURIComponent(sensor.type)}`);
-                    if (watching !== mine) return;
-                    const entry = (message.sensors || []).find(item => item.name === sensor.name) || (message.sensors || [])[0];
+                    if (current !== mine) return;
+                    const entry = (message.sensors || []).find(item => item.name === sensor.name && item.type === sensor.type);  // never fall back to another sensor
                     showValues(sensor, entry?.values);
                     showProblem();
                 } catch (error) {
-                    if (watching !== mine) return;
+                    if (current !== mine) return;
                     showProblem(error.message);
                 }
             }
@@ -122,6 +123,11 @@
     }
 
     function openSensor(sensor) {
+        // Bootstrap ignores show() while the window is still sliding closed, and its "hidden" event would then stop this new watcher
+        if (modalElement.classList.contains("show") || modalElement.classList.contains("showing") || modalElement.style.display === "block") {
+            current = null;  // stop the old sensor right away
+            if (!modalElement.classList.contains("show")) { modalElement.addEventListener("hidden.bs.modal", () => openSensor(sensor), { once: true }); return; }
+        }
         $("#sensorTitle").textContent = titleOf(sensor);
         $("#sensorSub").textContent = [sensor.name, sensor.vendor].filter(Boolean).join(" · ");
         showProblem();
@@ -130,6 +136,6 @@
         watch(sensor);
     }
 
-    modalElement.addEventListener("hidden.bs.modal", () => { watching = 0; });
+    modalElement.addEventListener("hide.bs.modal", () => { current = null; });  // stop as soon as it starts closing
 </script>
 {% endblock %}
